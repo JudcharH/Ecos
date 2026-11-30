@@ -5239,6 +5239,13 @@ if(
                 character
             );
 
+    }else{
+
+        photo =
+            entity.photo ||
+            entity.image ||
+            "";
+
     }
 
 }
