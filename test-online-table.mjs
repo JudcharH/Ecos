@@ -10,15 +10,18 @@ const campaign={
  enemies:[{id:"wolf",name:"Lobisomem",position:1,size:2,photo:"assets/wolf.webp",description:"secret",status:{pvAtual:32}},{id:"hidden",name:"Oculto"}]
 };
 const result=JSON.parse(JSON.stringify(box.window.ECO_ONLINE_TABLE.project(campaign)));
-assert.deepEqual(result.players,[{characterId:"hero",name:"Sentinela",position:2,photo:""}]);
+assert.deepEqual(result.players,[{characterId:"hero",name:"Sentinela",position:2,photo:"data:image/png;base64,private"}]);
 assert.deepEqual(result.enemies,[{enemyId:"wolf",name:"Lobisomem",position:1,size:2,photo:"assets/wolf.webp",type:""}]);
 const select=box.window.ECO_ONLINE_TABLE.projectSheet;
-const sheet=select({name:"Sentinela",level:4,status:{pvAtual:16,pvMax:20},attributes:{corpo:2},notes:"privado",photo:"data:image/png;base64,privado",attacks:[{name:"Teste",roll:"1d12",damage:"1d6",image:"dados privados"}]});
+const characterArt="data:image/webp;base64,"+"a".repeat(500);
+const sheet=select({name:"Sentinela",level:4,status:{pvAtual:16,pvMax:20},attributes:{corpo:2},notes:"privado",photo:characterArt,attacks:[{name:"Teste",roll:"1d12",damage:"1d6",image:"dados privados"}]});
 assert.equal(sheet.status.pvAtual,16);
 assert.equal(sheet.attributes.corpo,2);
 assert.equal(sheet.attacks[0].attack,"1d12");
 assert.deepEqual(JSON.parse(JSON.stringify(select(sheet))),JSON.parse(JSON.stringify(sheet)));
-assert.doesNotMatch(JSON.stringify(sheet),/privado/);
+assert.equal(sheet.photo,characterArt);
+assert.doesNotMatch(JSON.stringify(sheet),/dados privados/);
+assert.equal(select({photo:"data:image/png;base64,"+"a".repeat(900000)}).photo,"");
 const api=box.window.ECO_ONLINE_TABLE;
 const combat=api.projectCombat({
     round:2,active:true,onlineEncounterId:"fight",currentTurnIndex:1,

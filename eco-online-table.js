@@ -2,7 +2,7 @@
 "use strict";
 const str=(v,n=100)=>typeof v==="string"?v.slice(0,n):"";
 const pos=v=>Number.isInteger(v)&&v>=1&&v<=6?v:0;
-const art=v=>typeof v==="string"&&/^\/?assets\/[a-z0-9_./-]+$/i.test(v)?v.slice(0,240):"";
+const art=v=>typeof v==="string"&&(/^\/?assets\/[a-z0-9_./-]+$/i.test(v)||v.length<=900000&&/^data:image\/(?:webp|jpeg|png);base64,[a-z0-9+/=]+$/i.test(v))?v.slice(0,900000):"";
 const player=(v,id)=>({characterId:id,name:str(v.name)||"Personagem",position:pos(v.position),photo:art(v.photo)});
 const integer=(v,max=100000)=>Math.min(max,Math.max(0,Math.trunc(Number(v)||0)));
 function projectSheet(c){
