@@ -567,6 +567,10 @@ async function start(){
         api.onSnapshot(api.collection(db,"ecoCampaigns",id,"presence"),snap=>{
             s.roster=snap.docs.map(doc=>({...doc.data(),uid:doc.id}));
             apply(s);
+            // A lista de presença e as fichas chegam por listeners separados.
+            // Se a presença for a última, republica os PV já carregados agora;
+            // não espera o próximo heartbeat do mestre.
+            if(s.owner)sync();
             status("Mesa online • presença e ameaças");
         },failed);
         if(owner)api.onSnapshot(api.collection(db,"ecoCampaigns",id,"sheets"),snap=>{
