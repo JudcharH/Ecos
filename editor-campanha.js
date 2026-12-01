@@ -134,6 +134,11 @@ const saveStatus =
         "saveStatus"
     );
 
+const campaignRosterManager=document.getElementById("campaignRosterManager");
+const campaignSheetList=document.getElementById("campaignSheetList");
+const campaignOnlinePlayerList=document.getElementById("campaignOnlinePlayerList");
+const campaignRosterStatus=document.getElementById("campaignRosterStatus");
+
     const campaignMasterPassword =
     document.getElementById(
         "campaignMasterPassword"
@@ -534,7 +539,90 @@ campaignMasterPasswordConfirm.value =
     editingCampaign.masterPassword || "";
 
 updateMasterPasswordStrength();
+renderCampaignSheetList();
+void loadOnlineCampaignParticipants();
 
+}
+
+function renderCampaignSheetList(){
+    if(!campaignRosterManager||!editingCampaign)return;
+    campaignRosterManager.classList.remove("hidden");
+    if(!campaignSheetList)return;
+    const players=Array.isArray(editingCampaign.players)?editingCampaign.players:[];
+    campaignSheetList.replaceChildren();
+    if(!players.length){
+        const empty=document.createElement("p");empty.className="campaign-management-empty";empty.textContent="Nenhuma ficha vinculada a esta campanha.";campaignSheetList.append(empty);return;
+    }
+    for(const player of players){
+        const row=document.createElement("div");row.className="campaign-management-row";
+        const identity=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");
+        name.textContent=player.name||"Personagem";detail.textContent="Ficha pessoal preservada";identity.append(name,detail);
+        const button=document.createElement("button");button.type="button";button.className="campaign-remove-button";button.textContent="Remover ficha";
+        button.addEventListener("click",()=>void removeCampaignSheet(String(player.characterId||"")));
+        row.append(identity,button);campaignSheetList.append(row);
+    }
+}
+
+async function loadOnlineCampaignParticipants(){
+    if(!campaignOnlinePlayerList||!editingCampaign)return;
+    campaignOnlinePlayerList.replaceChildren();
+    const loading=document.createElement("p");loading.className="campaign-management-empty";loading.textContent="Buscando participantes online…";campaignOnlinePlayerList.append(loading);
+    if(!window.ECO_CAMPAIGN_INVITES?.listParticipants){loading.textContent="Gerenciamento online indisponível nesta versão.";return}
+    try{
+        const players=await window.ECO_CAMPAIGN_INVITES.listParticipants(editingCampaign);
+        campaignOnlinePlayerList.replaceChildren();
+        if(!players.length){const empty=document.createElement("p");empty.className="campaign-management-empty";empty.textContent="Nenhum jogador convidado conectado a esta campanha.";campaignOnlinePlayerList.append(empty);return}
+        for(const player of players){
+            const row=document.createElement("div");row.className="campaign-management-row";
+            const identity=document.createElement("div"),name=document.createElement("strong"),detail=document.createElement("small");
+            name.textContent=player.name||"Jogador";detail.textContent=player.characterId?"Jogador com ficha vinculada":"Jogador sem ficha ativa";identity.append(name,detail);
+            const button=document.createElement("button");button.type="button";button.className="campaign-remove-button";button.textContent="Remover jogador";
+            button.addEventListener("click",()=>void removeCampaignParticipant(player));
+            row.append(identity,button);campaignOnlinePlayerList.append(row);
+        }
+        if(campaignRosterStatus)campaignRosterStatus.textContent="Lista online atualizada.";
+    }catch(error){
+        campaignOnlinePlayerList.replaceChildren();
+        const message=document.createElement("p");message.className="campaign-management-empty";
+        message.textContent=error?.code==="eco/sign-in"?"Entre na conta do mestre para gerenciar jogadores online.":"Não foi possível carregar a lista online. Verifique a conexão e as regras do Firestore.";
+        campaignOnlinePlayerList.append(message);
+    }
+}
+
+function persistEditedCampaign(){
+    const index=campaigns.findIndex(item=>String(item.id)===String(editingCampaign?.id));
+    if(index>=0)campaigns[index]=editingCampaign;
+    saveCampaignsToStorage();
+}
+
+async function removeCampaignSheet(characterId){
+    if(!editingCampaign||!characterId)return;
+    const player=(editingCampaign.players||[]).find(item=>String(item.characterId)===characterId);
+    if(!player)return;
+    if(!confirm(`Remover a ficha de ${player.name||"Personagem"} desta campanha?\n\nA ficha pessoal não será apagada.`))return;
+    try{
+        if(editingCampaign.sharedCampaignId&&window.ECO_CAMPAIGN_INVITES?.removeCampaignCharacter){
+            await window.ECO_CAMPAIGN_INVITES.removeCampaignCharacter(editingCampaign,characterId);
+        }
+        editingCampaign.players=(editingCampaign.players||[]).filter(item=>String(item.characterId)!==characterId);
+        persistEditedCampaign();renderCampaignSheetList();
+        if(campaignRosterStatus)campaignRosterStatus.textContent="Ficha removida da campanha; a ficha pessoal foi preservada.";
+    }catch(error){
+        if(campaignRosterStatus)campaignRosterStatus.textContent=window.ECO_CAMPAIGN_INVITES?.errorText?.(error)||error.message||"Não foi possível remover a ficha.";
+    }
+}
+
+async function removeCampaignParticipant(player){
+    if(!editingCampaign||!player?.uid)return;
+    if(!confirm(`Remover ${player.name||"este jogador"} da campanha?\n\nO acesso e a ficha compartilhada serão removidos, mas a ficha pessoal dele não será apagada.`))return;
+    try{
+        await window.ECO_CAMPAIGN_INVITES.removeParticipant(editingCampaign,player.uid);
+        if(player.characterId)editingCampaign.players=(editingCampaign.players||[]).filter(item=>String(item.characterId)!==String(player.characterId));
+        persistEditedCampaign();renderCampaignSheetList();await loadOnlineCampaignParticipants();
+        if(campaignRosterStatus)campaignRosterStatus.textContent=`${player.name||"Jogador"} removido da campanha.`;
+    }catch(error){
+        if(campaignRosterStatus)campaignRosterStatus.textContent=window.ECO_CAMPAIGN_INVITES?.errorText?.(error)||error.message||"Não foi possível remover o jogador.";
+    }
 }
 
 /*==========================================================
