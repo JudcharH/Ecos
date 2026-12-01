@@ -22,7 +22,15 @@ assert.match(campaignEditor,/campaignMasterPassword\.value\s*=\s*editingCampaign
 assert.match(campaignEditor,/applyCampaignEditorSettings\(latestCampaign,\{[\s\S]*?maxPlayers,[\s\S]*?masterPassword,/,"Editor deve salvar limite e senha sobre a versão mais recente da campanha");
 const loginHtml=fs.readFileSync("mesa-login.html","utf8");
 const loginScript=fs.readFileSync("mesa-login.js","utf8");
-assert.match(loginHtml,/firebase-config\.js[\s\S]*?eco-campaign-invites\.js[\s\S]*?mesa-login\.js/,"Tela de entrada carrega Firebase antes da sincronização");
-assert.match(loginScript,/restoreCloudCharacters[\s\S]*?localData\?\.\[CHARACTER_STORAGE\]/,"Fichas pessoais são restauradas da conta Firebase");
-assert.match(loginScript,/currentCampaign\.sharedGuest\s*\|\|/,"Convidado pode escolher suas fichas já vinculadas a outra campanha local");
+assert.match(loginHtml,/firebase-config\.js[\s\S]*?eco-campaign-invites\.js[\s\S]*?mesa-login\.js/,"Tela de seleção deve carregar Firebase antes da restauração das fichas");
+assert.match(loginScript,/restoreCloudCharacters[\s\S]*?localData\?\.\[CHARACTER_STORAGE\]/,"Seletor deve restaurar fichas do próprio usuário entre navegadores");
+assert.match(loginScript,/characterAvailableForCampaign\(character,currentCampaign\)/,"Seletor deve respeitar vínculo de campanha também para convidados");
+assert.doesNotMatch(loginScript,/currentCampaign\.sharedGuest\s*\|\|/,"Campanha convidada não deve exibir fichas vinculadas a outras campanhas");
+assert.match(loginScript,/sharedCampaignCharacter&&String\(item\.campaignId\)===String\(currentCampaign\.id\)/,"Cópias locais da campanha devem ser reconciliadas com a lista canônica remota");
+assert.match(loginScript,/mergeCharacterLocalMedia\(item,local\)/,"Restauração da nuvem não deve apagar artes locais de personagem");
+assert.match(loginScript,/mergeCharacterLocalMedia\(shared,local\)/,"Carregamento da campanha não deve apagar artes locais de personagem");
+assert.match(loginScript,/function openPlayerPanel\(\)[\s\S]*?loadCampaignCharacters\(\)\.then\([\s\S]*?renderAvailableCharacters\(\)/,"Seletor atualiza a lista compartilhada toda vez que é aberto");
+const onlineTable=fs.readFileSync("eco-online-table.js","utf8");
+assert.match(onlineTable,/canonicalRevision>=incomingRevision/,"Uma ficha canônica mais nova não deve ser sobrescrita por snapshot antigo");
+assert.match(onlineTable,/mergeCharacterArtwork\(sheet,currentTableCharacter\)/,"Atualização canônica online não deve apagar artes locais da ficha aberta");
 console.log(JSON.stringify({ok:true,pages:htmlFiles.length,assets:true,duplicateIds:false},null,2));
