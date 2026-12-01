@@ -5551,6 +5551,12 @@ function placeCurrentPlayer(position){
 
     }
 
+    if(currentTableCampaign.sharedGuest){
+        window.ECO_ONLINE_TABLE?.guestCommand("move",position,`move-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
+        closeCurrentPanel();
+        return;
+    }
+
     const currentCharacterId = String(currentTableCharacter.id);
 
     const occupied =
