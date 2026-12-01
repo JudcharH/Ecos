@@ -123,7 +123,7 @@ function initMesaLogin(){
 
     bindEvents();
 
-    void restoreCloudCharacters().then(()=>{
+    void restoreCloudCharacters().then(loadCampaignCharacters).then(()=>{
         if(currentCampaign&&!playerCharacterPanel?.classList.contains("hidden")){
             renderAvailableCharacters();
         }
@@ -132,28 +132,78 @@ function initMesaLogin(){
 }
 
 /*
-    Restaura apenas fichas privadas do mesmo usuário Firebase, para que
-    a seleção continue segura entre navegadores sem expor fichas alheias.
+    As fichas pessoais ficam no documento privado /users/{uid}. Ao entrar
+    pelo mesmo Firebase em outro navegador, restaura apenas fichas desse
+    próprio usuário — nunca as fichas privadas dos demais participantes.
 */
 async function restoreCloudCharacters(){
-    if(!window.ECO_CAMPAIGN_INVITES?.connect)return;
+
+    if(!window.ECO_CAMPAIGN_INVITES?.connect){
+        return;
+    }
+
     try{
+
         const {api,db,uid}=await window.ECO_CAMPAIGN_INVITES.connect();
         const snapshot=await api.getDoc(api.doc(db,"users",uid));
-        if(!snapshot.exists())return;
+
+        if(!snapshot.exists()){
+            return;
+        }
+
         const raw=snapshot.data()?.localData?.[CHARACTER_STORAGE];
         const remote=JSON.parse(typeof raw==="string"?raw:"[]");
-        if(!Array.isArray(remote)||!remote.length)return;
+
+        if(!Array.isArray(remote)||!remote.length){
+            return;
+        }
+
         const merged=new Map(characters.filter(item=>item?.id).map(item=>[String(item.id),item]));
+
         remote.forEach(item=>{
-            if(!item||typeof item!=="object"||!item.id)return;
+            if(!item||typeof item!=="object"||!item.id){
+                return;
+            }
+
             const id=String(item.id),local=merged.get(id);
-            if(!local||Number(item.updatedAt||0)>Number(local.updatedAt||0))merged.set(id,item);
+            if(!local||Number(item.updatedAt||0)>Number(local.updatedAt||0)){
+                merged.set(id,item);
+            }
         });
+
+        characters=[...merged.values()];
+        localStorage.setItem(CHARACTER_STORAGE,JSON.stringify(characters));
+
+    }
+    catch(error){
+
+        // Seleção de ficha continua disponível offline ou sem login.
+        if(error?.code!=="eco/sign-in"){
+            console.warn("Não foi possível restaurar fichas da conta.",error?.code||error?.name);
+        }
+
+    }
+
+}
+
+async function loadCampaignCharacters(){
+    if(!currentCampaign?.sharedCampaignId||!window.ECO_CAMPAIGN_INVITES?.connect)return;
+    try{
+        const {api,db}=await window.ECO_CAMPAIGN_INVITES.connect();
+        const snapshot=await api.getDocs(api.collection(db,"ecoCampaigns",currentCampaign.sharedCampaignId,"characters"));
+        const merged=new Map(characters.filter(item=>item?.id).map(item=>[String(item.id),item]));
+        for(const doc of snapshot.docs){
+            const data=doc.data();let sheet;
+            try{sheet=JSON.parse(data.sheet)}catch{continue}
+            if(!sheet||typeof sheet!=="object"||!sheet.id)continue;
+            const shared={...sheet,campaignId:currentCampaign.id,sharedCampaignCharacter:true,controllerUid:String(data.controllerUid||"")};
+            const local=merged.get(String(shared.id));
+            if(!local||Number(shared.updatedAt||0)>=Number(local.updatedAt||0))merged.set(String(shared.id),shared);
+        }
         characters=[...merged.values()];
         localStorage.setItem(CHARACTER_STORAGE,JSON.stringify(characters));
     }catch(error){
-        if(error?.code!=="eco/sign-in")console.warn("Não foi possível restaurar fichas da conta.",error?.code||error?.name);
+        if(error?.code!=="eco/sign-in")console.warn("Não foi possível carregar as fichas compartilhadas da campanha.",error?.code||error?.name);
     }
 }
 
