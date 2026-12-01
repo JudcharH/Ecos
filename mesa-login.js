@@ -202,7 +202,10 @@ async function loadCampaignCharacters(){
     try{
         const {api,db}=await window.ECO_CAMPAIGN_INVITES.connect();
         const snapshot=await api.getDocs(api.collection(db,"ecoCampaigns",currentCampaign.sharedCampaignId,"characters"));
-        const merged=new Map(characters.filter(item=>item?.id).map(item=>[String(item.id),item]));
+        // Cópias canônicas da campanha são apenas cache. Recomeça a partir das
+        // fichas pessoais e repõe só as que ainda existem no Firestore, evitando
+        // que personagens removidos continuem no seletor após reabrir a campanha.
+        const merged=new Map(characters.filter(item=>item?.id&&!(item.sharedCampaignCharacter&&String(item.campaignId)===String(currentCampaign.id))).map(item=>[String(item.id),item]));
         for(const doc of snapshot.docs){
             const data=doc.data();let sheet;
             try{sheet=JSON.parse(data.sheet)}catch{continue}
@@ -607,6 +610,12 @@ function openPlayerPanel(){
         "hidden"
     );
 
+    // Atualiza o seletor ao abri-lo, pois o mestre pode ter removido uma
+    // ficha enquanto esta página permanecia aberta em outra aba/navegador.
+    void loadCampaignCharacters().then(()=>{
+        if(!playerCharacterPanel.classList.contains("hidden"))renderAvailableCharacters();
+    });
+
 }
 
 
@@ -646,12 +655,7 @@ function renderAvailableCharacters(){
                 - fichas já vinculadas a esta campanha.
             */
 
-            return (
-                currentCampaign.sharedGuest ||
-                !character.campaignId ||
-                String(character.campaignId) ===
-                    String(currentCampaign.id)
-            );
+            return characterAvailableForCampaign(character,currentCampaign);
 
         });
 
@@ -686,6 +690,12 @@ function renderAvailableCharacters(){
 
     });
 
+}
+
+function characterAvailableForCampaign(character,campaign){
+    if(!character?.campaignId)return true;
+    const allowed=new Set([campaign?.id,campaign?.sharedCampaignId,campaign?.sharedCampaignId?`online_${campaign.sharedCampaignId}`:""].filter(Boolean).map(String));
+    return allowed.has(String(character.campaignId));
 }
 
 
