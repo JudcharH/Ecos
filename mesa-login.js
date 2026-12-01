@@ -136,6 +136,17 @@ function initMesaLogin(){
     pelo mesmo Firebase em outro navegador, restaura apenas fichas desse
     próprio usuário — nunca as fichas privadas dos demais participantes.
 */
+function mergeCharacterLocalMedia(incoming,local){
+    const merged={...local,...incoming};
+    for(const key of ["photo","image","woundedPhoto"])merged[key]=merged[key]||local[key]||"";
+    for(const key of ["combatMedia","restMedia"]){
+        const localMedia=local[key]&&typeof local[key]==="object"?local[key]:{};
+        const incomingMedia=incoming[key]&&typeof incoming[key]==="object"?incoming[key]:{};
+        merged[key]={...localMedia,...incomingMedia};
+        for(const [mediaKey,mediaValue] of Object.entries(localMedia))if(!merged[key][mediaKey])merged[key][mediaKey]=mediaValue;
+    }
+    return merged;
+}
 async function restoreCloudCharacters(){
 
     if(!window.ECO_CAMPAIGN_INVITES?.connect){
@@ -167,7 +178,7 @@ async function restoreCloudCharacters(){
 
             const id=String(item.id),local=merged.get(id);
             if(!local||Number(item.updatedAt||0)>Number(local.updatedAt||0)){
-                merged.set(id,item);
+                merged.set(id,local?mergeCharacterLocalMedia(item,local):item);
             }
         });
 
@@ -198,7 +209,9 @@ async function loadCampaignCharacters(){
             if(!sheet||typeof sheet!=="object"||!sheet.id)continue;
             const shared={...sheet,campaignId:currentCampaign.id,sharedCampaignCharacter:true,controllerUid:String(data.controllerUid||"")};
             const local=merged.get(String(shared.id));
-            if(!local||Number(shared.updatedAt||0)>=Number(local.updatedAt||0))merged.set(String(shared.id),shared);
+            if(!local||Number(shared.updatedAt||0)>=Number(local.updatedAt||0)){
+                merged.set(String(shared.id),local?mergeCharacterLocalMedia(shared,local):shared);
+            }
         }
         characters=[...merged.values()];
         localStorage.setItem(CHARACTER_STORAGE,JSON.stringify(characters));
