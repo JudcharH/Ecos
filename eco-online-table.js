@@ -153,14 +153,23 @@ function applyHostVitals(s,character=currentTableCharacter){
     if(!s||s.owner||!character)return false;
     const own="eco-player-"+s.uid,vital=s.combat?.playerVitals?.[own]||s.combat?.playerVitals?.[String(character.id||"")];
     if(!vital||Number(vital.pvMax)<=0)return false;
-    character.status=character.status&&typeof character.status==="object"?character.status:{};
-    for(const key of ["pvAtual","pvMax","pvTemp"]){if(vital[key]!=null)character.status[key]=integer(vital[key]);}
-    if(vital.lifeMode)character.lifeMode=vital.lifeMode==="body"?"body":"classic";
-    if(vital.body&&typeof vital.body==="object")character.body={...(character.body||{}),...vital.body};
-    if(vital.bodyMaximums&&typeof vital.bodyMaximums==="object")character.bodyMaximums={...(character.bodyMaximums||{}),...vital.bodyMaximums};
-    if(vital.bodyState&&typeof vital.bodyState==="object")character.bodyState={...(character.bodyState||{}),...vital.bodyState};
-    if(vital.heart&&typeof vital.heart==="object")character.heart={...(character.heart||{}),...vital.heart};
-    persistCanonicalCharacter(character);
+    const targets=new Set([character]);
+    if(typeof getLiveCharacter==="function"){const live=getLiveCharacter(character.id);if(live)targets.add(live);}
+    for(const target of targets){
+        target.status=target.status&&typeof target.status==="object"?target.status:{};
+        for(const key of ["pvAtual","pvMax","pvTemp"]){if(vital[key]!=null)target.status[key]=integer(vital[key]);}
+        if(vital.lifeMode)target.lifeMode=vital.lifeMode==="body"?"body":"classic";
+        if(vital.body&&typeof vital.body==="object")target.body={...(target.body||{}),...vital.body};
+        if(vital.bodyMaximums&&typeof vital.bodyMaximums==="object")target.bodyMaximums={...(target.bodyMaximums||{}),...vital.bodyMaximums};
+        if(vital.bodyState&&typeof vital.bodyState==="object")target.bodyState={...(target.bodyState||{}),...vital.bodyState};
+        if(vital.heart&&typeof vital.heart==="object")target.heart={...(target.heart||{}),...vital.heart};
+        persistCanonicalCharacter(target);
+    }
+    if(typeof currentTableCampaign!=="undefined")for(const entry of currentTableCampaign?.players||[]){
+        if(String(entry.characterId)!==String(character.id)&&String(entry.characterId)!==own)continue;
+        entry.status={...(entry.status||{}),pvAtual:integer(vital.pvAtual),pvMax:integer(vital.pvMax),pvTemp:integer(vital.pvTemp)};
+        entry.lifeMode=vital.lifeMode||entry.lifeMode;
+    }
     return true;
 }
 function mergePublicRolls(incoming){
