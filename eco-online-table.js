@@ -504,7 +504,7 @@ async function start(){
         const owner=currentTableRole==="master"&&!campaign.sharedGuest&&access.data().ownerUid===uid;
         if(currentTableRole==="master"&&!owner)throw new Error("Conta sem acesso online de mestre.");
         const board=api.doc(db,"ecoCampaigns",id,"session","board");
-        const s=scope={auth,api,uid,owner,localId:campaign.id,roster:[],board:null,sheets:new Map(),sceneRef:api.doc(db,"ecoCampaigns",id,"session","scene"),sheetRef:api.doc(db,"ecoCampaigns",id,"sheets",uid),masterEditRef:api.doc(db,"ecoCampaigns",id,"masterSheetEdits",uid),write:owner?board:api.doc(db,"ecoCampaigns",id,"presence",uid)};
+        const s=scope={auth,api,db,sharedId:id,uid,owner,localId:campaign.id,roster:[],board:null,sheets:new Map(),sheetFetches:new Set(),sceneRef:api.doc(db,"ecoCampaigns",id,"session","scene"),sheetRef:api.doc(db,"ecoCampaigns",id,"sheets",uid),masterEditRef:api.doc(db,"ecoCampaigns",id,"masterSheetEdits",uid),write:owner?board:api.doc(db,"ecoCampaigns",id,"presence",uid)};
         s.combatRef=api.doc(db,"ecoCampaigns",id,"session","combatView");
         s.commandRef=api.doc(db,"ecoCampaigns",id,"combatInputs",uid);
         if(owner)api.onSnapshot(api.collection(db,"ecoCampaigns",id,"combatInputs"),snap=>{
@@ -578,7 +578,24 @@ async function start(){
 }
 function getSheet(id){
     const s=scope;
-    return s?.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id?s.sheets.get(id):undefined;
+    if(!s?.owner||s.auth.currentUser?.uid!==s.uid||s.localId!==currentTableCampaign?.id)return undefined;
+    const key=String(id||""),cached=s.sheets.get(key);
+    if(cached)return cached;
+    const uid=key.replace(/^eco-player-/,"");
+    if(uid&&s.db&&s.sharedId&&!s.sheetFetches.has(uid)){
+        s.sheetFetches.add(uid);
+        void s.api.getDoc(s.api.doc(s.db,"ecoCampaigns",s.sharedId,"sheets",uid)).then(snapshot=>{
+            if(scope!==s||!snapshot.exists())return;
+            const payload=JSON.parse(snapshot.data().sheet);
+            if(!payload||typeof payload!=="object")return;
+            s.sheets.set("eco-player-"+uid,projectSheet(payload));
+            document.dispatchEvent(new Event("eco:sheet"));
+        }).catch(error=>{
+            s.sheetFetches.delete(uid);
+            console.warn("Não foi possível buscar a ficha compartilhada",error?.code||error?.name);
+        });
+    }
+    return undefined;
 }
 async function saveRemoteSheet(character){
     const s=scope;
