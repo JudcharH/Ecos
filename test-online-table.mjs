@@ -4,6 +4,7 @@ import vm from "node:vm";
 const source=fs.readFileSync(new URL("./eco-online-table.js",import.meta.url),"utf8");
 assert.match(source,/view\.playerVitals=playerVitalIndex\(s\.sheets\)/,"Mestre deve enviar os valores de PV no documento de combate compartilhado");
 assert.match(source,/s\.sheets=sheets;[\s\S]*?sync\(\);/,"Atualização de ficha deve republicar os valores para os demais navegadores");
+assert.match(source,/function getSheet\(id\)[\s\S]*?s\.api\.getDoc\(s\.api\.doc\(s\.db,"ecoCampaigns",s\.sharedId,"sheets",uid\)\)/,"Se o listener atrasar, o mestre busca a ficha compartilhada diretamente pelo UID");
 assert.match(source,/await s\.api\.setDoc\(s\.api\.doc\(s\.masterEditRef\.parent,id\),\{sheet:JSON\.stringify\(sheet\),revision\}\);[\s\S]{0,240}sync\(\);/,"Edições do mestre em fichas remotas também devem atualizar as barras de PV compartilhadas");
 const box={window:{}};
 vm.runInNewContext(source,box);
