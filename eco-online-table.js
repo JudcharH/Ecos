@@ -3,8 +3,25 @@
 const str=(v,n=100)=>typeof v==="string"?v.slice(0,n):"";
 const pos=v=>Number.isInteger(v)&&v>=1&&v<=6?v:0;
 const art=v=>typeof v==="string"&&(/^\/?assets\/[a-z0-9_./-]+$/i.test(v)||v.length<=900000&&/^data:image\/(?:webp|jpeg|png);base64,[a-z0-9+/=]+$/i.test(v))?v.slice(0,900000):"";
+const asset=v=>typeof v==="string"&&/^\/?assets\/[a-z0-9_./-]+$/i.test(v)?v.slice(0,240):"";
 const player=(v,id)=>({characterId:id,name:str(v.name)||"Personagem",position:pos(v.position),photo:art(v.photo)});
 const integer=(v,max=100000)=>Math.min(max,Math.max(0,Math.trunc(Number(v)||0)));
+function publicRoll(v){
+    if(!v||v.type!=="roll"||!str(v.id,100))return null;
+    return {
+        id:str(v.id,100),type:"roll",author:str(v.author,80),role:str(v.role,20),characterId:str(v.characterId,100),
+        label:str(v.label,140),formula:str(v.formula,120),total:Number.isFinite(Number(v.total))?Math.trunc(Number(v.total)):0,
+        detail:str(v.detail,180),rollKind:str(v.rollKind,30),attackName:str(v.attackName,80),attackSkill:str(v.attackSkill,40),
+        element:str(v.element,30),isRitual:v.isRitual===true,isCounterAttack:v.isCounterAttack===true,
+        enemyInstanceId:str(v.enemyInstanceId,100),attackVariant:str(v.attackVariant,20),enemyCritical:v.enemyCritical===true,
+        playerCritical:v.playerCritical===true,success:typeof v.success==="boolean"?v.success:null,
+        testSuccess:typeof v.testSuccess==="boolean"?v.testSuccess:null,dt:integer(v.dt,1000),resistanceDT:integer(v.resistanceDT,1000),
+        createdAt:integer(v.createdAt,Number.MAX_SAFE_INTEGER)
+    };
+}
+function publicRolls(list,limit=20){
+    return (Array.isArray(list)?list:[]).filter(v=>v?.type==="roll").slice(-limit).map(publicRoll).filter(Boolean);
+}
 function projectSheet(c){
     const status=c.status||{},attributes=c.attributes||{};
     const skills=Array.isArray(c.skills)?c.skills:[];
@@ -24,7 +41,8 @@ function projectSheet(c){
             name:str(v?.name),attack:str(v?.attack||v?.roll,100),damage:str(v?.damage||v?.dano,100),
             skill:str(v?.skill||v?.skillName,30),isHealing:v?.isHealing===true,extraPA:integer(v?.extraPA,5),
             ignoreRD:integer(v?.ignoreRD,100),targetPositions:Array.isArray(v?.targetPositions)?v.targetPositions.map(pos).filter(Boolean).slice(0,6):[]
-        }))
+        })),
+        onlineRolls:publicRolls(c.onlineRolls,12)
     };
 }
 function project(c){
@@ -33,10 +51,17 @@ function project(c){
         enemies:(c.enemies||[]).filter(v=>pos(v.position)&&(v.enemyId||v.id)).slice(0,12).map(v=>({
             enemyId:str(v.enemyId||v.id),name:str(v.name)||"Ameaça",position:pos(v.position),
             size:Math.max(1,Math.min(6,Math.trunc(Number(v.size)||1))),photo:art(v.photo),type:str(v.type,20)
-        }))
+        })),
+        npcs:(c.npcs||[]).slice(0,12).map(v=>({
+            npcId:str(v.npcId||v.id),templateId:str(v.templateId,100),name:str(v.name)||"Aliado",
+            photo:asset(v.photo),npcRole:str(v.npcRole,30),npcLevel:Math.max(1,Math.min(3,integer(v.npcLevel,3))),
+            status:{pvAtual:integer(v.status?.pvAtual??v.pv),pvMax:integer(v.status?.pvMax??v.pv)},helpState:v.helpState&&typeof v.helpState==="object"?{
+                usedRound:integer(v.helpState.usedRound,100000),used:!!v.helpState.used,action:str(v.helpState.action,30)
+            }:{}
+        })).filter(v=>v.npcId)
     };
 }
-function projectCombat(combat={}){
+function projectCombat(combat={},rollMessages=[]){
     const participants=list=>(Array.isArray(list)?list:[]).slice(0,24).filter(v=>["player","enemy"].includes(v?.type)).map(v=>{
         const id=str(v.type==="player"?v.characterId:v.enemyId||v.id);
         return {id,type:v.type,[v.type==="player"?"characterId":"enemyId"]:id,name:str(v.name),position:pos(v.position),rolled:v.rolled===true,result:v.rolled===true&&Number.isFinite(v.result)?v.result:null};
@@ -51,7 +76,9 @@ function projectCombat(combat={}){
         onlineEncounterId:str(combat.onlineEncounterId),
         active:combat.active===true,round:integer(combat.round),currentTurnIndex:integer(combat.currentTurnIndex,23),
         waitingNextRound:combat.waitingNextRound===true,
+        hostHeartbeat:integer(combat.hostHeartbeat,Number.MAX_SAFE_INTEGER),
         playerVitals,
+        publicRolls:publicRolls(rollMessages),
         turnOrder:participants(combat.turnOrder),
         onlineAttack:attack?.onlineTarget&&attack.active?{
             id:str(attack.id),target:str(attack.targetCharacterId),name:str(attack.attackName),
@@ -76,6 +103,22 @@ function playerVitalIndex(sheets){
             wounded:(sheet?.conditions||[]).some(value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado")
         }
     ]).filter(([id])=>id));
+}
+function mergePublicRolls(incoming){
+    if(!Array.isArray(incoming)||!incoming.length||!currentTableCampaign)return false;
+    const messages=Array.isArray(currentTableCampaign.chatMessages)?currentTableCampaign.chatMessages:(currentTableCampaign.chatMessages=[]);
+    const known=new Set(messages.map(message=>String(message?.id||"")));
+    let changed=false;
+    for(const value of incoming){
+        const roll=publicRoll(value);
+        if(!roll||known.has(roll.id))continue;
+        known.add(roll.id);messages.push(roll);changed=true;
+    }
+    if(changed){
+        currentTableCampaign.chatMessages=messages.slice(-200);
+        if(typeof renderPublicChat==="function")renderPublicChat();
+    }
+    return changed;
 }
 function turnKey(c){
     return c?.active&&!c.waitingNextRound&&c.onlineEncounterId?
@@ -227,6 +270,8 @@ function finishStrike(request){
     saveTableCampaign();
 }
 let scope,timer,applying=false;
+const BRIDGE_HEARTBEAT_MS=15000,BRIDGE_TIMEOUT_MS=45000;
+function bridgeOnline(lastSeen,now=Date.now()){return Number(lastSeen)>0&&now-Number(lastSeen)<=BRIDGE_TIMEOUT_MS;}
 function targetModel(id){
     const sheet=getSheet(id);
     return sheet?{...sheet,id}:null;
@@ -377,6 +422,23 @@ function status(message){
     label.hidden=false;
     label.textContent=message;
 }
+function startBridgeWatchdog(s){
+    if(s.bridgeTimer)clearInterval(s.bridgeTimer);
+    s.lastHostSeenAt=s.owner?Date.now():0;
+    s.bridgeTimer=setInterval(()=>{
+        if(scope!==s||s.auth.currentUser?.uid!==s.uid)return;
+        if(s.owner){
+            s.combatSent=null;
+            sync();
+            return;
+        }
+        if(bridgeOnline(s.lastHostSeenAt)){
+            status("Mesa online • mestre conectado");
+        }else{
+            status("Mestre desconectado • mesa pausada; último estado salvo disponível");
+        }
+    },BRIDGE_HEARTBEAT_MS);
+}
 function sync(){
     const s=scope,c=currentTableCampaign;
     if(!s||applying||c?.id!==s.localId||s.auth.currentUser?.uid!==s.uid)return;
@@ -387,15 +449,17 @@ function sync(){
     else{
         const entry=(c.players||[]).find(p=>String(p.characterId)===String(character.id));
         next={name:str(character.name)||"Personagem",position:pos(entry?.position),photo:art(character.photo||entry?.photo)};
-        sheet={sheet:JSON.stringify(projectSheet(character))};
+        const onlineRolls=(c.chatMessages||[]).filter(message=>message?.type==="roll"&&String(message.characterId||"")===String(character.id));
+        sheet={sheet:JSON.stringify(projectSheet({...character,onlineRolls}))};
     }
     clearTimeout(timer);
     timer=setTimeout(async ()=>{
         if(scope!==s||s.auth.currentUser?.uid!==s.uid)return;
         await send(s,s.write,next,"sent");
         if(s.owner&&scope===s&&s.auth.currentUser?.uid===s.uid&&currentTableCampaign?.id===s.localId){
-            const view=projectCombat(currentTableCampaign.combat||{});
+            const view=projectCombat(currentTableCampaign.combat||{},currentTableCampaign.chatMessages||[]);
             view.playerVitals=playerVitalIndex(s.sheets);
+            view.hostHeartbeat=Date.now();
             await send(s,s.combatRef,{view:JSON.stringify(view)},"combatSent");
         }
         if(sheet&&scope===s&&s.auth.currentUser?.uid===s.uid)await send(s,s.sheetRef,sheet,"sheetSent");
@@ -410,10 +474,12 @@ function apply(s){
         const joined=s.roster.filter(v=>s.owner||v.uid!==s.uid).map(v=>({...player(v,"eco-player-"+v.uid),onlinePresence:true}));
         if(!s.owner&&s.board){
             currentTableCampaign.enemies=s.board.enemies||[];
+            currentTableCampaign.npcs=s.board.npcs||[];
             joined.push(...(s.board.players||[]).map(v=>({...v,onlinePresence:true})));
         }
         if(!s.owner&&s.scene)currentTableCampaign.sceneMode=s.scene.mode;
         if(!s.owner&&s.combat){
+            mergePublicRolls(s.combat.publicRolls);
             const own="eco-player-"+s.uid,localId=currentTableCharacter?.id;
             const map=v=>v.type==="player"&&v.characterId===own&&localId?{...v,id:localId,characterId:localId}:v;
             const {turnOrder,initiativeRequest}=s.combat;
@@ -455,7 +521,7 @@ async function start(){
         },failed);
         else api.onSnapshot(s.combatRef,snap=>{
             if(scope!==s||!snap.exists())return;
-            try{s.combat=projectCombat(JSON.parse(snap.data().view));apply(s);void receiveCombat(s);}
+            try{s.lastHostSeenAt=Date.now();s.combat=projectCombat(JSON.parse(snap.data().view));apply(s);void receiveCombat(s);}
             catch(error){failed(error);}
         },failed);
         api.onSnapshot(api.collection(db,"ecoCampaigns",id,"presence"),snap=>{
@@ -465,13 +531,19 @@ async function start(){
         },failed);
         if(owner)api.onSnapshot(api.collection(db,"ecoCampaigns",id,"sheets"),snap=>{
             const sheets=new Map();
+            const incomingRolls=[];
             for(const doc of snap.docs){
                 try{
                     const payload=JSON.parse(doc.data().sheet);
-                    if(payload&&typeof payload==="object")sheets.set("eco-player-"+doc.id,projectSheet(payload));
+                    if(payload&&typeof payload==="object"){
+                        const projected=projectSheet(payload);
+                        sheets.set("eco-player-"+doc.id,projected);
+                        incomingRolls.push(...projected.onlineRolls);
+                    }
                 }catch(error){console.warn("Ficha de mesa inválida",error?.name);}
             }
             s.sheets=sheets;
+            if(mergePublicRolls(incomingRolls))saveTableCampaign();
             document.dispatchEvent(new Event("eco:sheet"));
             sync();
         },failed);
@@ -500,6 +572,7 @@ async function start(){
             try{s.board=snap.exists()?JSON.parse(snap.data().board):{players:[],enemies:[]};apply(s);}
             catch(error){failed(error);}
         },failed);
+        startBridgeWatchdog(s);
         sync();
     }catch(error){status("Mesa online: "+window.ECO_CAMPAIGN_INVITES.errorText(error));}
 }
@@ -516,6 +589,8 @@ async function saveRemoteSheet(character){
         const sheet=projectSheet(character),revision=Date.now();
         s.sheets.set("eco-player-"+id,sheet);
         await s.api.setDoc(s.api.doc(s.masterEditRef.parent,id),{sheet:JSON.stringify(sheet),revision});
+        // Publica também a projeção de combate para que os demais jogadores
+        // recebam imediatamente os PV/temporários após uma edição do mestre.
         sync();
         document.dispatchEvent(new Event("eco:sheet"));
         status("Alteração enviada ao jogador.");
@@ -526,5 +601,5 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,getSheet,getScene,projectCombat,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet};
+window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet};
 })();
