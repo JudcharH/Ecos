@@ -420,7 +420,7 @@ async function start(){
         const owner=currentTableRole==="master"&&!campaign.sharedGuest&&access.data().ownerUid===uid;
         if(currentTableRole==="master"&&!owner)throw new Error("Conta sem acesso online de mestre.");
         const board=api.doc(db,"ecoCampaigns",id,"session","board");
-        const s=scope={auth,api,uid,owner,localId:campaign.id,roster:[],board:null,sheets:new Map(),sceneRef:api.doc(db,"ecoCampaigns",id,"session","scene"),sheetRef:api.doc(db,"ecoCampaigns",id,"sheets",uid),write:owner?board:api.doc(db,"ecoCampaigns",id,"presence",uid)};
+        const s=scope={auth,api,uid,owner,localId:campaign.id,roster:[],board:null,sheets:new Map(),sceneRef:api.doc(db,"ecoCampaigns",id,"session","scene"),sheetRef:api.doc(db,"ecoCampaigns",id,"sheets",uid),masterEditRef:api.doc(db,"ecoCampaigns",id,"masterSheetEdits",uid),write:owner?board:api.doc(db,"ecoCampaigns",id,"presence",uid)};
         s.combatRef=api.doc(db,"ecoCampaigns",id,"session","combatView");
         s.commandRef=api.doc(db,"ecoCampaigns",id,"combatInputs",uid);
         if(owner)api.onSnapshot(api.collection(db,"ecoCampaigns",id,"combatInputs"),snap=>{
@@ -456,6 +456,19 @@ async function start(){
             s.sheets=sheets;
             document.dispatchEvent(new Event("eco:sheet"));
         },failed);
+        if(!owner)api.onSnapshot(s.masterEditRef,snap=>{
+            if(scope!==s||!snap.exists()||!currentTableCharacter)return;
+            const edit=snap.data(),revision=Number(edit.revision)||0;
+            if(revision<=Number(currentTableCharacter.ecoMasterEditRevision||0))return;
+            try{
+                const incoming=JSON.parse(edit.sheet),keys=["name","title","photo","age","level","lifeMode","heart","damageReduction","attributes","defense","combatPressure","status","conditions","skills","attacks","inventory","ecoV3"];
+                keys.forEach(key=>{if(incoming[key]!==undefined)currentTableCharacter[key]=incoming[key]});
+                currentTableCharacter.ecoMasterEditRevision=revision;
+                window.ECO_SHEET_V3?.persist(currentTableCharacter);
+                sync();document.dispatchEvent(new Event("eco:campaign-render"));
+                status("Ficha atualizada pelo mestre.");
+            }catch(error){failed(error)}
+        },failed);
         if(!owner)api.onSnapshot(s.sceneRef,snap=>{
             if(scope!==s||s.auth.currentUser?.uid!==s.uid)return;
             const value=snap.data();
@@ -475,9 +488,23 @@ function getSheet(id){
     const s=scope;
     return s?.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id?s.sheets.get(id):undefined;
 }
+async function saveRemoteSheet(character){
+    const s=scope;
+    if(!s?.owner||!character?.__ecoRemote||s.localId!==currentTableCampaign?.id)return false;
+    try{
+        const id=String(character.id||"").replace(/^eco-player-/,"");
+        if(!id)return false;
+        const sheet=projectSheet(character),revision=Date.now();
+        s.sheets.set("eco-player-"+id,sheet);
+        await s.api.setDoc(s.api.doc(s.masterEditRef.parent,id),{sheet:JSON.stringify(sheet),revision});
+        document.dispatchEvent(new Event("eco:sheet"));
+        status("Alteração enviada ao jogador.");
+        return true;
+    }catch(error){status("Não foi possível enviar a edição. Confira as regras do Firestore.");console.error(error?.code);return false}
+}
 function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,getSheet,getScene,projectCombat,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula};
+window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,getSheet,getScene,projectCombat,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet};
 })();

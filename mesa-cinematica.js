@@ -134,6 +134,7 @@ function saveCharacterModel(character){
 }
 function persistCinematicCharacter(character,{rerender=true}={}){
     if(!character?.id)return false;
+    if(character.__ecoRemote)return window.ECO_ONLINE_TABLE?.saveRemoteSheet(character)||false;
     reconcileCinematicDefense(character);
     character.updatedAt=Date.now();
     const saved=typeof saveDamagedCharacter==="function"?saveDamagedCharacter(character):(saveCharacterModel(character),true);
@@ -477,10 +478,10 @@ function renderHud(){
     if(sceneMode()==="combat"&&currentTableRole==="master"&&cinematicSelection?.type==="player"&&cinematicSelection.entity.onlinePresence&&!liveCharacter(cinematicSelection.entity.characterId)){
         const {characterId,name}=cinematicSelection.entity,sheet=window.ECO_ONLINE_TABLE?.getSheet(characterId);
         root.classList.add("hud-layout-player","eco-remote-player-hud");
+        cinematicSelection.remoteCharacter={...sheet,id:characterId,__ecoRemote:true};
         root.innerHTML=sheet&&window.ECO_SHEET_V3
-            ?window.ECO_SHEET_V3.playerHud({...sheet,id:characterId},true,true)
+            ?window.ECO_SHEET_V3.playerHud(cinematicSelection.remoteCharacter,true,false)
             :`<div class="hud-identity"><strong>${esc(name)}</strong><p>Aguardando a ficha do jogador.</p><button data-master-reset>Controles do mestre</button></div>`;
-        root.querySelectorAll("button:not([data-master-reset])").forEach(button=>button.disabled=true);
         root.querySelector("[data-v3-art]")?.removeAttribute("title");
         root.querySelector("[data-master-reset]").onclick=()=>{cinematicSelection=null;renderHud();};
         return;
@@ -504,7 +505,7 @@ function renderHud(){
         const actions=root.querySelector(".hud-actions");
         if(actions&&!actions.querySelector("[data-pass-turn]")){const button=document.createElement("button");button.type="button";button.dataset.passTurn="";button.textContent="Passar turno";actions.appendChild(button)}
     }
-    const selectedCharacter=()=>currentTableRole==="player"?currentTableCharacter:(cinematicSelection?.type==="player"?liveCharacter(cinematicSelection.entity.characterId||cinematicSelection.entity.id):null);
+    const selectedCharacter=()=>currentTableRole==="player"?currentTableCharacter:(cinematicSelection?.type==="player"?(liveCharacter(cinematicSelection.entity.characterId||cinematicSelection.entity.id)||cinematicSelection.remoteCharacter||null):null);
     const v3Character=selectedCharacter();
     if(v3Character&&window.ECO_SHEET_V3)window.ECO_SHEET_V3.bindHud(root,v3Character,currentTableRole!=="player");
     root.querySelectorAll("[data-menu]").forEach(button=>button.onclick=()=>{const character=selectedCharacter();if(button.dataset.menu==="character"){if(character)openCinematicSkills(character);return}if(button.dataset.menu==="inventory"){if(character)openCinematicInventory(character);return}handleMenuAction(button.dataset.menu)});
