@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 const source=fs.readFileSync(new URL("./eco-online-table.js",import.meta.url),"utf8");
+assert.match(source,/await s\.api\.setDoc\(s\.api\.doc\(s\.masterEditRef\.parent,id\),\{sheet:JSON\.stringify\(sheet\),revision\}\);[\s\S]{0,120}sync\(\);/,"Edições do mestre em fichas remotas atualizam as barras compartilhadas");
 assert.match(source,/view\.playerVitals=playerVitalIndex\(s\.sheets\)/,"Mestre deve enviar os valores de PV no documento de combate compartilhado");
 assert.match(source,/s\.sheets=sheets;[\s\S]*?sync\(\);/,"Atualização de ficha deve republicar os valores para os demais navegadores");
 const box={window:{}};
