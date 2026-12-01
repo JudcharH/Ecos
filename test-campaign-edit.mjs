@@ -3,6 +3,9 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const source=fs.readFileSync(new URL("./editor-campanha.js",import.meta.url),"utf8");
+const html=fs.readFileSync(new URL("./editor-campanha.html",import.meta.url),"utf8");
+const invites=fs.readFileSync(new URL("./eco-campaign-invites.js",import.meta.url),"utf8");
+const rules=fs.readFileSync(new URL("./firestore.rules",import.meta.url),"utf8");
 const helper=source.match(/function applyCampaignEditorSettings\(campaign,settings\)\{[\s\S]*?\n\}/)?.[0];
 assert.ok(helper,"Editor deve mesclar configurações sem substituir o registro inteiro");
 
@@ -29,5 +32,11 @@ assert.equal(updated.maxPlayers,6);
 assert.equal(updated.masterPassword,"nova-senha");
 assert.match(source,/JSON\.parse\(localStorage\.getItem\(STORAGE_KEY\)\|\|"null"\)/,"Ao salvar, editor deve reler a versão mais recente do armazenamento");
 assert.match(source,/campaigns\[latestIndex\]=editingCampaign/,"Registro atualizado deve substituir somente a mesma campanha");
+assert.match(html,/id="campaignRosterManager"[\s\S]*?id="campaignSheetList"[\s\S]*?id="campaignOnlinePlayerList"/,"Editor deve expor gerenciamento separado para fichas e jogadores online");
+assert.match(source,/async function removeCampaignSheet[\s\S]*?A ficha pessoal não será apagada/,"Remover vínculo de ficha deve preservar a ficha pessoal");
+assert.match(source,/async function removeCampaignParticipant[\s\S]*?removeParticipant\(editingCampaign,player\.uid\)/,"Editor deve permitir revogar jogador pela lista de participantes");
+assert.match(invites,/async function removeParticipant[\s\S]*?\["members","presence","sheets","combatInputs","masterSheetEdits"\][\s\S]*?batch\.delete\(ref\(path,uid\)\)/,"Remoção de jogador deve apagar sua associação e dados da campanha");
+assert.match(rules,/match \/members\/\{uid\}[\s\S]*?allow list: if ownsCampaign\(\);[\s\S]*?allow delete: if ownsCampaign\(\)/,"Regras devem permitir ao mestre listar e remover membros");
+assert.match(rules,/match \/presence\/\{uid\}[\s\S]*?allow delete: if ownsCampaign\(\)/,"Regras devem permitir limpar presença do jogador removido");
 
-console.log("Edição de campanha preserva jogadores, fichas e estado da mesa.");
+console.log("Edição de campanha preserva dados e permite remover fichas ou participantes.");
