@@ -149,6 +149,20 @@ function playerVitalIndex(sheets,roster=[]){
     }
     return result;
 }
+function applyHostVitals(s,character=currentTableCharacter){
+    if(!s||s.owner||!character)return false;
+    const own="eco-player-"+s.uid,vital=s.combat?.playerVitals?.[own]||s.combat?.playerVitals?.[String(character.id||"")];
+    if(!vital||Number(vital.pvMax)<=0)return false;
+    character.status=character.status&&typeof character.status==="object"?character.status:{};
+    for(const key of ["pvAtual","pvMax","pvTemp"]){if(vital[key]!=null)character.status[key]=integer(vital[key]);}
+    if(vital.lifeMode)character.lifeMode=vital.lifeMode==="body"?"body":"classic";
+    if(vital.body&&typeof vital.body==="object")character.body={...(character.body||{}),...vital.body};
+    if(vital.bodyMaximums&&typeof vital.bodyMaximums==="object")character.bodyMaximums={...(character.bodyMaximums||{}),...vital.bodyMaximums};
+    if(vital.bodyState&&typeof vital.bodyState==="object")character.bodyState={...(character.bodyState||{}),...vital.bodyState};
+    if(vital.heart&&typeof vital.heart==="object")character.heart={...(character.heart||{}),...vital.heart};
+    persistCanonicalCharacter(character);
+    return true;
+}
 function mergePublicRolls(incoming){
     if(!Array.isArray(incoming)||!incoming.length||!currentTableCampaign)return false;
     const messages=Array.isArray(currentTableCampaign.chatMessages)?currentTableCampaign.chatMessages:(currentTableCampaign.chatMessages=[]);
@@ -568,6 +582,7 @@ function apply(s){
             const map=v=>v.type==="player"&&v.characterId===own&&localId?{...v,id:localId,characterId:localId}:v;
             const {turnOrder,initiativeRequest}=s.combat;
             currentTableCampaign.combat={...s.combat,turnOrder:turnOrder.map(map),initiativeRequest:initiativeRequest?{...initiativeRequest,participants:initiativeRequest.participants.map(map)}:null};
+            applyHostVitals(s,currentTableCharacter);
         }
         currentTableCampaign.players=[...local,...joined];
         for(const entry of currentTableCampaign.players){
@@ -790,5 +805,5 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
+window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 })();
