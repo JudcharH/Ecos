@@ -61,6 +61,7 @@ service cloud.firestore {
 
       match /combatInputs/{uid} {
         allow get, list: if ownsCampaign();
+        allow delete: if ownsCampaign();
         allow create, update: if isMember() && request.auth.uid == uid
           && request.resource.data.key is string && request.resource.data.key.size() <= 100
           && request.resource.data.value is int
@@ -82,6 +83,7 @@ service cloud.firestore {
       match /sheets/{uid} {
         allow list: if ownsCampaign();
         allow get: if ownsCampaign() || (isMember() && request.auth.uid == uid);
+        allow delete: if ownsCampaign();
         allow create, update: if isMember() && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(['sheet'])
           && request.resource.data.sheet is string
@@ -91,6 +93,7 @@ service cloud.firestore {
       // Canal legado de edições do mestre; mantido para clientes já abertos.
       match /masterSheetEdits/{uid} {
         allow get: if ownsCampaign() || (isMember() && request.auth.uid == uid);
+        allow delete: if ownsCampaign();
         allow create, update: if ownsCampaign()
           && request.resource.data.keys().hasOnly(['sheet','revision'])
           && request.resource.data.sheet is string
@@ -118,6 +121,14 @@ service cloud.firestore {
 
       match /presence/{uid} {
         allow get, list: if ownsCampaign() || isMember();
+        allow delete: if ownsCampaign();
+        allow update: if ownsCampaign()
+          && request.resource.data.keys().hasOnly(['name','position','photo','characterId'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 100
+          && request.resource.data.characterId is string && request.resource.data.characterId.size() <= 100
+          && request.resource.data.position is int && request.resource.data.position >= 0 && request.resource.data.position <= 6
+          && request.resource.data.photo is string && request.resource.data.photo.size() <= 240
+          && (request.resource.data.photo == '' || request.resource.data.photo.matches('/?assets/[a-zA-Z0-9_./-]+'));
         allow create, update: if isMember() && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(['name','position','photo','characterId'])
           && request.resource.data.name is string && request.resource.data.name.size() <= 100
@@ -130,6 +141,8 @@ service cloud.firestore {
 
       match /members/{uid} {
         allow get: if signedIn() && request.auth.uid == uid;
+        allow list: if ownsCampaign();
+        allow delete: if ownsCampaign();
         allow create: if signedIn() && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(['inviteCode'])
           && request.resource.data.inviteCode is string
