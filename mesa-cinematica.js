@@ -14,17 +14,23 @@ function liveCharacter(id){return typeof getLiveCharacter==="function"?getLiveCh
 function tokenPlayerModel(entry){
     const id=entry?.characterId||entry?.id,local=liveCharacter(id),base=local||entry||{};
     if(!entry?.onlinePresence)return base;
-    const remote=window.ECO_ONLINE_TABLE?.getSheet?.(id);
-    if(!remote)return base;
-    const baseStatus=base.status||{},remoteStatus=remote.status||{};
-    const remoteMax=Math.max(0,Number(remoteStatus.pvMax)||0),baseMax=Math.max(0,Number(baseStatus.pvMax)||Number(base.pv)||0);
+    const remote=window.ECO_ONLINE_TABLE?.getSheet?.(id),shared=currentTableCampaign?.combat?.playerVitals?.[String(id)];
+    if(!remote&&!shared)return base;
+    const baseStatus=base.status||{},remoteStatus=remote?.status||{},vitals=remote?{
+        pvAtual:remoteStatus.pvAtual??shared?.pvAtual,
+        pvMax:Number(remoteStatus.pvMax)>0?remoteStatus.pvMax:shared?.pvMax,
+        pvTemp:remoteStatus.pvTemp??shared?.pvTemp,
+        wounded:shared?.wounded
+    }:shared;
+    const remoteMax=Math.max(0,Number(vitals.pvMax)||0),baseMax=Math.max(0,Number(baseStatus.pvMax)||Number(base.pv)||0);
     return{
         ...base,
-        name:remote.name||base.name||entry.name,
-        photo:base.photo||entry.photo||remote.photo||"",
-        status:{...baseStatus,...remoteStatus,pvAtual:remoteStatus.pvAtual??baseStatus.pvAtual??base.pv??0,pvMax:remoteMax||baseMax,pvTemp:remoteStatus.pvTemp??baseStatus.pvTemp??base.body?.temporaryPV??0},
-        lifeMode:remote.lifeMode||base.lifeMode,
-        heart:remote.heart||base.heart
+        name:remote?.name||base.name||entry.name,
+        photo:base.photo||entry.photo||remote?.photo||"",
+        status:{...baseStatus,...remoteStatus,pvAtual:vitals.pvAtual??baseStatus.pvAtual??base.pv??0,pvMax:remoteMax||baseMax,pvTemp:vitals.pvTemp??baseStatus.pvTemp??base.body?.temporaryPV??0},
+        onlineVitals:vitals,
+        lifeMode:remote?.lifeMode||base.lifeMode,
+        heart:remote?.heart||base.heart
     };
 }
 function mediaNode(source,name,media={},portrait=false){
@@ -103,7 +109,7 @@ function decorateTokens(){
         }
         let model=found.type==="enemy"&&typeof hydrateEnemyMedia==="function"?hydrateEnemyMedia(found.entity):found.entity;
         if(found.type==="player")model=tokenPlayerModel(model);
-        const wounded=(model.conditions||[]).some(condition=>String(typeof condition==="string"?condition:condition.id||condition.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado");
+        const wounded=model.onlineVitals?.wounded===true||(model.conditions||[]).some(condition=>String(typeof condition==="string"?condition:condition.id||condition.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado");
         const media=model.combatMedia||{},enemySize=found.type==="enemy"?Math.max(1,Number(found.entity.size)||1):1,displayMedia={...media,scale:Number(media.scale)||100},source=(wounded&&(media.woundedIdle||model.woundedPhoto))||media.idle||model.photo||model.image||"",portrait=false;
         const latestRoll=latestEntityRoll(found.entity,found.type),vitalSignature=found.type==="player"?`${Number(model.status?.pvAtual)||0}:${Number(model.status?.pvMax)||0}:${Number(model.status?.pvTemp??model.body?.temporaryPV)||0}:${wounded}`:"",sourceSignature=`${source}:${portrait}:${displayMedia.scale}:${displayMedia.offsetX||0}:${displayMedia.offsetY||0}:${Boolean(displayMedia.flip)}:${latestRoll?.id||""}:${latestRoll?.total??""}:${vitalSignature}`;
         if(slot.dataset.cinematicSource!==sourceSignature||slot.dataset.cinematicEntity!==String(model.id||model.enemyId||model.npcId||found.entity.characterId||"")){

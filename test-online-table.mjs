@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 const source=fs.readFileSync(new URL("./eco-online-table.js",import.meta.url),"utf8");
+assert.match(source,/view\.playerVitals=playerVitalIndex\(s\.sheets\)/,"Mestre deve enviar os valores de PV no documento de combate compartilhado");
+assert.match(source,/s\.sheets=sheets;[\s\S]*?sync\(\);/,"Atualização de ficha deve republicar os valores para os demais navegadores");
 const box={window:{}};
 vm.runInNewContext(source,box);
 const campaign={
@@ -27,11 +29,13 @@ assert.equal(select({photo:"data:image/png;base64,"+"a".repeat(900000)}).photo,"
 const api=box.window.ECO_ONLINE_TABLE;
 const combat=api.projectCombat({
     round:2,active:true,onlineEncounterId:"fight",currentTurnIndex:1,
+    playerVitals:{"eco-player-guest":{pvAtual:8,pvMax:26,pvTemp:3,wounded:true,secret:"private"}},
     turnOrder:[{type:"enemy",enemyId:"wolf"},{type:"player",characterId:"eco-player-guest",name:"Sentinela",rolled:true,result:15}],
     pendingAttack:{id:"private"},initiativeRequest:null
 });
 assert.equal(combat.turnOrder[1].characterId,"eco-player-guest");
 assert.equal(combat.turnOrder[1].result,15);
+assert.deepEqual(JSON.parse(JSON.stringify(combat.playerVitals)),{"eco-player-guest":{pvAtual:8,pvMax:26,pvTemp:3,wounded:true}},"Canal de combate compartilha somente os valores necessários para barras de PV");
 assert.equal(api.turnKey(combat),"fight:2:1");
 assert.equal(api.turnKey({...combat,waitingNextRound:true}),"");
 assert.doesNotMatch(JSON.stringify(combat),/private|pendingAttack/);

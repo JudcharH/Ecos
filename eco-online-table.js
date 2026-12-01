@@ -43,10 +43,15 @@ function projectCombat(combat={}){
     }).filter(v=>v.id);
     const request=combat.initiativeRequest;
     const attack=combat.pendingAttack,receipt=combat.onlineDamage;
+    const playerVitals=Object.fromEntries(Object.entries(combat.playerVitals||{}).slice(0,12).map(([id,v])=>[
+        str(id,100),
+        {pvAtual:integer(v?.pvAtual),pvMax:integer(v?.pvMax),pvTemp:integer(v?.pvTemp),wounded:v?.wounded===true}
+    ]).filter(([id])=>id));
     return {
         onlineEncounterId:str(combat.onlineEncounterId),
         active:combat.active===true,round:integer(combat.round),currentTurnIndex:integer(combat.currentTurnIndex,23),
         waitingNextRound:combat.waitingNextRound===true,
+        playerVitals,
         turnOrder:participants(combat.turnOrder),
         onlineAttack:attack?.onlineTarget&&attack.active?{
             id:str(attack.id),target:str(attack.targetCharacterId),name:str(attack.attackName),
@@ -60,6 +65,17 @@ function projectCombat(combat={}){
         }:null,
         initiativeRequest:request?.active&&request.id?{id:str(request.id),active:true,participants:participants(request.participants)}:null
     };
+}
+function playerVitalIndex(sheets){
+    return Object.fromEntries([...sheets.entries()].slice(0,12).map(([id,sheet])=>[
+        str(id,100),
+        {
+            pvAtual:integer(sheet?.status?.pvAtual),
+            pvMax:integer(sheet?.status?.pvMax),
+            pvTemp:integer(sheet?.status?.pvTemp),
+            wounded:(sheet?.conditions||[]).some(value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado")
+        }
+    ]).filter(([id])=>id));
 }
 function turnKey(c){
     return c?.active&&!c.waitingNextRound&&c.onlineEncounterId?
@@ -378,7 +394,9 @@ function sync(){
         if(scope!==s||s.auth.currentUser?.uid!==s.uid)return;
         await send(s,s.write,next,"sent");
         if(s.owner&&scope===s&&s.auth.currentUser?.uid===s.uid&&currentTableCampaign?.id===s.localId){
-            await send(s,s.combatRef,{view:JSON.stringify(projectCombat(currentTableCampaign.combat))},"combatSent");
+            const view=projectCombat(currentTableCampaign.combat||{});
+            view.playerVitals=playerVitalIndex(s.sheets);
+            await send(s,s.combatRef,{view:JSON.stringify(view)},"combatSent");
         }
         if(sheet&&scope===s&&s.auth.currentUser?.uid===s.uid)await send(s,s.sheetRef,sheet,"sheetSent");
     },180);
@@ -455,6 +473,7 @@ async function start(){
             }
             s.sheets=sheets;
             document.dispatchEvent(new Event("eco:sheet"));
+            sync();
         },failed);
         if(!owner)api.onSnapshot(s.masterEditRef,snap=>{
             if(scope!==s||!snap.exists()||!currentTableCharacter)return;
