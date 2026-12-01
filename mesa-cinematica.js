@@ -28,9 +28,12 @@ function tokenPlayerModel(entry){
         name:remote?.name||base.name||entry.name,
         photo:base.photo||entry.photo||remote?.photo||"",
         status:{...baseStatus,...remoteStatus,pvAtual:vitals.pvAtual??baseStatus.pvAtual??base.pv??0,pvMax:remoteMax||baseMax,pvTemp:vitals.pvTemp??baseStatus.pvTemp??base.body?.temporaryPV??0},
+        body:remote?.body||vitals?.body||base.body,
+        bodyMaximums:remote?.bodyMaximums||vitals?.bodyMaximums||base.bodyMaximums,
+        bodyState:remote?.bodyState||vitals?.bodyState||base.bodyState,
         onlineVitals:vitals,
-        lifeMode:remote?.lifeMode||base.lifeMode,
-        heart:remote?.heart||base.heart
+        lifeMode:remote?.lifeMode||vitals?.lifeMode||base.lifeMode,
+        heart:remote?.heart||vitals?.heart||base.heart
     };
 }
 function mediaNode(source,name,media={},portrait=false){
