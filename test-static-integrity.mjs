@@ -20,4 +20,9 @@ assert.match(campaignList,/editor-campanha\.html\?id=\$\{encodeURIComponent\(cam
 assert.match(campaignEditor,/campaignMaxPlayers\.value\s*=\s*editingCampaign\.maxPlayers/,"Editor deve carregar o limite atual de jogadores");
 assert.match(campaignEditor,/campaignMasterPassword\.value\s*=\s*editingCampaign\.masterPassword/,"Editor deve carregar a senha atual do mestre");
 assert.match(campaignEditor,/applyCampaignEditorSettings\(latestCampaign,\{[\s\S]*?maxPlayers,[\s\S]*?masterPassword,/,"Editor deve salvar limite e senha sobre a versão mais recente da campanha");
+const loginHtml=fs.readFileSync("mesa-login.html","utf8");
+const loginScript=fs.readFileSync("mesa-login.js","utf8");
+assert.match(loginHtml,/firebase-config\.js[\s\S]*?eco-campaign-invites\.js[\s\S]*?mesa-login\.js/,"Tela de entrada carrega Firebase antes da sincronização");
+assert.match(loginScript,/restoreCloudCharacters[\s\S]*?localData\?\.\[CHARACTER_STORAGE\]/,"Fichas pessoais são restauradas da conta Firebase");
+assert.match(loginScript,/currentCampaign\.sharedGuest\s*\|\|/,"Convidado pode escolher suas fichas já vinculadas a outra campanha local");
 console.log(JSON.stringify({ok:true,pages:htmlFiles.length,assets:true,duplicateIds:false},null,2));
