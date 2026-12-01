@@ -58,10 +58,78 @@ async function accept(input){
     if(!snap.exists())throw new Error("A campanha não está mais disponível.");
     return {id:"online_"+campaignId,...preview(snap.data()),inviteCode:code,sharedGuest:true,sharedCampaignId:campaignId,players:[]};
 }
+async function ownerCampaign(campaign){
+    if(campaign?.sharedGuest)throw new Error("Somente o mestre pode gerenciar participantes.");
+    const {db,api,uid}=await connect(),sharedId=String(campaign?.sharedCampaignId||`${uid}_${campaign?.id||""}`);
+    const ref=api.doc(db,"ecoCampaigns",sharedId),snap=await api.getDoc(ref);
+    if(!snap.exists()||snap.data().ownerUid!==uid)throw new Error("A conta conectada não é dona da campanha online.");
+    return {db,api,uid,sharedId};
+}
+async function listParticipants(campaign){
+    const s=await ownerCampaign(campaign);
+    const [members,presence,sheets]=await Promise.all([
+        s.api.getDocs(s.api.collection(s.db,"ecoCampaigns",s.sharedId,"members")),
+        s.api.getDocs(s.api.collection(s.db,"ecoCampaigns",s.sharedId,"presence")),
+        s.api.getDocs(s.api.collection(s.db,"ecoCampaigns",s.sharedId,"sheets"))
+    ]);
+    const presences=new Map(presence.docs.map(doc=>[doc.id,doc.data()]));
+    const sheetData=new Map(sheets.docs.map(doc=>[doc.id,doc.data()]));
+    return members.docs.filter(doc=>doc.id!==s.uid).map(doc=>{
+        const online=presences.get(doc.id)||{},stored=sheetData.get(doc.id);let sheet={};
+        try{sheet=JSON.parse(stored?.sheet||"{}")}catch{}
+        return {uid:doc.id,name:text(online.name,100)||text(sheet.name,100)||`Jogador ${doc.id.slice(0,6)}`,characterId:text(online.characterId,100)||text(sheet.id,100),online:presences.has(doc.id)};
+    });
+}
+async function removeParticipant(campaign,participantUid){
+    const s=await ownerCampaign(campaign),uid=text(participantUid,100);
+    if(!uid||uid===s.uid)throw new Error("Não é possível remover a conta do mestre.");
+    const ref=(name,id)=>s.api.doc(s.db,"ecoCampaigns",s.sharedId,name,id);
+    const [presenceSnap,sheetSnap,boardSnap]=await Promise.all([
+        s.api.getDoc(ref("presence",uid)),s.api.getDoc(ref("sheets",uid)),
+        s.api.getDoc(ref("session","board"))
+    ]);
+    const presence=presenceSnap.exists()?presenceSnap.data():{};let sheet={};
+    try{sheet=JSON.parse(sheetSnap.exists()?sheetSnap.data().sheet:"{}")}catch{}
+    const characterId=text(presence.characterId,100)||text(sheet.id,100);
+    const batch=s.api.writeBatch(s.db);
+    for(const path of ["members","presence","sheets","combatInputs","masterSheetEdits"])batch.delete(ref(path,uid));
+    if(characterId)batch.delete(ref("characters",characterId));
+    if(boardSnap.exists()){
+        let board={};try{board=JSON.parse(boardSnap.data().board||"{}")}catch{}
+        board.players=(Array.isArray(board.players)?board.players:[]).filter(player=>String(player.characterId||player.id||"")!==characterId&&String(player.controllerUid||player.uid||"")!==uid&&String(player.characterId||"")!==`eco-player-${uid}`);
+        batch.set(ref("session","board"),{board:JSON.stringify(board)});
+    }
+    await batch.commit();
+    return {uid,characterId};
+}
+async function removeCampaignCharacter(campaign,characterId){
+    const s=await ownerCampaign(campaign),id=text(characterId,100);
+    if(!id)throw new Error("Ficha inválida.");
+    const ref=(name,key)=>s.api.doc(s.db,"ecoCampaigns",s.sharedId,name,key);
+    const [characterSnap,boardSnap]=await Promise.all([s.api.getDoc(ref("characters",id)),s.api.getDoc(ref("session","board"))]);
+    const controllerUid=characterSnap.exists()?text(characterSnap.data().controllerUid,100):"";
+    const batch=s.api.writeBatch(s.db);
+    batch.delete(ref("characters",id));
+    if(controllerUid){
+        batch.delete(ref("sheets",controllerUid));
+        const presenceSnap=await s.api.getDoc(ref("presence",controllerUid));
+        if(presenceSnap.exists()){
+            const presence=presenceSnap.data();
+            batch.set(ref("presence",controllerUid),{name:text(presence.name,100)||"Jogador",position:0,photo:"",characterId:""});
+        }
+    }
+    if(boardSnap.exists()){
+        let board={};try{board=JSON.parse(boardSnap.data().board||"{}")}catch{}
+        board.players=(Array.isArray(board.players)?board.players:[]).filter(player=>String(player.characterId||player.id||"")!==id&&String(player.sheetId||"")!==id&&(!controllerUid||String(player.characterId||"")!==`eco-player-${controllerUid}`));
+        batch.set(ref("session","board"),{board:JSON.stringify(board)});
+    }
+    await batch.commit();
+    return {characterId:id,controllerUid};
+}
 function errorText(error){
     if(error?.code==="permission-denied")return "O Firestore ainda não autorizou este convite. Confira se as regras de compartilhamento do ECO foram publicadas.";
     if(error?.code==="unavailable")return "Não consegui conectar ao Firestore. Tente novamente.";
     return error?.message||"Não foi possível acessar o convite.";
 }
-window.ECO_CAMPAIGN_INVITES={connect,publish,accept,errorText,normalize,validCode,preview};
+window.ECO_CAMPAIGN_INVITES={connect,publish,accept,listParticipants,removeParticipant,removeCampaignCharacter,errorText,normalize,validCode,preview};
 })();
