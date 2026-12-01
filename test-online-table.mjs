@@ -5,6 +5,7 @@ const source=fs.readFileSync(new URL("./eco-online-table.js",import.meta.url),"u
 const rules=fs.readFileSync(new URL("./firestore.rules",import.meta.url),"utf8");
 assert.match(source,/view\.playerVitals=playerVitalIndex\(s\.sheets,s\.roster\)/,"Mestre deve projetar PV a partir das fichas e da lista de membros da campanha");
 assert.match(source,/s\.sheets=sheets;[\s\S]*?sync\(\);/,"Atualização de ficha deve republicar os valores para os demais navegadores");
+assert.match(source,/api\.onSnapshot\(api\.collection\(db,"ecoCampaigns",id,"presence"\),snap=>\{[\s\S]*?apply\(s\);[\s\S]*?if\(s\.owner\)sync\(\);/,"Quando a presença chega depois das fichas, o mestre publica os PV sem aguardar o heartbeat");
 assert.match(source,/players:\(c\.players\|\|\[\]\)\.filter\(v=>v\.characterId\)/,"A ponte deve publicar também posições dos jogadores conectados");
 assert.match(source,/kind==="move"[\s\S]*?issuedAt>[\s\S]*?player\.position=position;player\.onlinePresence=true;/,"A movimentação remota deve ser validada e aplicada pelo mestre");
 assert.match(source,/function getSheet\(id\)[\s\S]*?s\.api\.getDoc\(s\.api\.doc\(s\.db,"ecoCampaigns",s\.sharedId,"sheets",uid\)\)/,"Se o listener atrasar, o mestre busca a ficha compartilhada diretamente pelo UID");
