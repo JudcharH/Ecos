@@ -123,6 +123,38 @@ function initMesaLogin(){
 
     bindEvents();
 
+    void restoreCloudCharacters().then(()=>{
+        if(currentCampaign&&!playerCharacterPanel?.classList.contains("hidden")){
+            renderAvailableCharacters();
+        }
+    });
+
+}
+
+/*
+    Restaura apenas fichas privadas do mesmo usuário Firebase, para que
+    a seleção continue segura entre navegadores sem expor fichas alheias.
+*/
+async function restoreCloudCharacters(){
+    if(!window.ECO_CAMPAIGN_INVITES?.connect)return;
+    try{
+        const {api,db,uid}=await window.ECO_CAMPAIGN_INVITES.connect();
+        const snapshot=await api.getDoc(api.doc(db,"users",uid));
+        if(!snapshot.exists())return;
+        const raw=snapshot.data()?.localData?.[CHARACTER_STORAGE];
+        const remote=JSON.parse(typeof raw==="string"?raw:"[]");
+        if(!Array.isArray(remote)||!remote.length)return;
+        const merged=new Map(characters.filter(item=>item?.id).map(item=>[String(item.id),item]));
+        remote.forEach(item=>{
+            if(!item||typeof item!=="object"||!item.id)return;
+            const id=String(item.id),local=merged.get(id);
+            if(!local||Number(item.updatedAt||0)>Number(local.updatedAt||0))merged.set(id,item);
+        });
+        characters=[...merged.values()];
+        localStorage.setItem(CHARACTER_STORAGE,JSON.stringify(characters));
+    }catch(error){
+        if(error?.code!=="eco/sign-in")console.warn("Não foi possível restaurar fichas da conta.",error?.code||error?.name);
+    }
 }
 
 
@@ -552,6 +584,7 @@ function renderAvailableCharacters(){
             */
 
             return (
+                currentCampaign.sharedGuest ||
                 !character.campaignId ||
                 String(character.campaignId) ===
                     String(currentCampaign.id)
