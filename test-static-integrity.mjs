@@ -14,4 +14,11 @@ for(const file of htmlFiles){
         assert.ok(fs.existsSync(path.normalize(local)),`${file} referencia arquivo ausente: ${asset}`);
     }
 }
+const campaignList=fs.readFileSync("campanhas.js","utf8");
+const campaignEditor=fs.readFileSync("editor-campanha.js","utf8");
+assert.match(campaignList,/editor-campanha\.html\?id=\$\{encodeURIComponent\(campaign\.id\)\}/,"Editar campanha deve abrir o editor completo com o ID existente");
+assert.match(campaignEditor,/campaignMaxPlayers\.value\s*=\s*editingCampaign\.maxPlayers/,"Editor deve carregar o limite atual de jogadores");
+assert.match(campaignEditor,/campaignMasterPassword\.value\s*=\s*editingCampaign\.masterPassword/,"Editor deve carregar a senha atual do mestre");
+assert.match(campaignEditor,/editingCampaign\.maxPlayers\s*=\s*maxPlayers/,"Editor deve salvar o novo limite de jogadores");
+assert.match(campaignEditor,/editingCampaign\.masterPassword\s*=\s*masterPassword/,"Editor deve salvar a nova senha do mestre");
 console.log(JSON.stringify({ok:true,pages:htmlFiles.length,assets:true,duplicateIds:false},null,2));

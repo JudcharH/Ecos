@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 31044)
+Total output lines: 625
+
 (function(){
 "use strict";
 
@@ -355,24 +358,7 @@ function quickAbilityStateModifier(character,kind,index){
 }
 function quickFormulaBreakdown(character,index,kind){
     const attack=[character?.attacks,character?.quickAttacks,character?.ataquesRapidos].find(Array.isArray)?.[index];if(!attack)return null;
-    const part=ensureQuickFormulaParts(attack)[kind],blood=window.ECO_BLOOD_ASSIMILATION_AUTOMATION?.attackModifierSummary?.(character,index)?.[kind]||{},bridge=window.ECO_COMBAT_FORMULAS?.previewModifiers?.(character,index,kind)||{},abilities=quickAbilityStateModifier(character,kind,index),attribute=quickAttackAttribute(attack),attributeValue=window.ECO_BLOOD_ASSIMILATION_AUTOMATION?.effectiveAttribute?.(character,attribute)??(Number(character?.attributes?.[attribute]??character?.[attribute])||0),skill=normalizeEnemyAbilityId(attack.skill||attack.skillName||"Luta");
-    let dice=increaseQuickMainDie(part.dice,(Number(blood.dice)||0)+(Number(bridge.dice)||0)+(Number(abilities.dice)||0));
-    if(kind==="attack")dice=includeCinematicTraining(dice,character,attack);
-    if(kind==="damage"&&skill==="luta"&&cinematicHasAbility(character,"golpe-pesado"))dice=stepCinematicMainDie(dice,1);
-    let ability=(Number(part.ability)||0)+(Number(bridge.bonus)||0)+(Number(abilities.bonus)||0);
-    if(kind==="attack"&&skill==="pontaria"&&cinematicHasAbility(character,"disparo-surpresa"))ability+=5;
-    if(kind==="damage"&&skill==="pontaria"&&cinematicHasAbility(character,"tiro-certeiro"))ability+=Number(attributeValue)||0;
-    return{dice,attribute,attributeValue:Number(attributeValue)||0,ability,assimilation:(Number(part.assimilation)||0)+(Number(blood.bonus)||0),extraFormulas:bridge.formulas||[]};
-}
-function quickFormulaSummary(character,index,kind){const part=quickFormulaBreakdown(character,index,kind);if(!part)return"";const extras=part.extraFormulas.length?` + ${part.extraFormulas.join(" + ")}`:"",attributeCode=part.attribute==="foco"?"F":"C";return`F1 ${part.dice}${extras} | F2 ${attributeCode}(${part.attributeValue}) + H(${part.ability}) + A(${part.assimilation})`}
-function openQuickAttackEditor(character,index){
-    window.ECO_TABLE_INVENTORY?.syncAttack?.(character,index);
-    character.attacks=Array.isArray(character.attacks)?character.attacks:structuredClone([character.quickAttacks,character.ataquesRapidos].find(Array.isArray)||[]);const attack=character.attacks[index]||{id:`attack_${Date.now()}`,name:index===3?"Cura rápida":`Ataque ${index+1}`,roll:"1d12 + Corpo",damage:"",skill:index===3?"Medicina":"Luta"},healing=index===3;
-    const rawRoll=String(attack.roll||attack.attack||""),rawEffect=String(attack.damage||attack.healing||""),shownRoll=resolvedCharacterFormula(rawRoll,character),shownEffect=resolvedCharacterFormula(rawEffect,character);
-    const selectedSkill=String(attack.skill||attack.skillName||(healing?"Medicina":"Luta")).toLowerCase(),selectedType=String(attack.damageType||attack.type||"impacto").toLowerCase();
-    const skillField=healing?`<input id="cinematicAttackSkill" value="${esc(attack.skill||attack.skillName||"Medicina")}">`:`<select id="cinematicAttackSkill"><option value="Luta" ${selectedSkill==="luta"?"selected":""}>Luta</option><option value="Pontaria" ${selectedSkill==="pontaria"?"selected":""}>Pontaria</option></select>`;
-    const damageTypes=[["perfuracao","Perfuração"],["impacto","Impacto"],["balistico","Balístico"],["fogo","Fogo"],["corte","Corte"],["energia","Energia"],["sangue","Sangue"],["morte","Morte"],["conhecimento","Conhecimento"],["medo","Medo"]];
-    const parts=healing?null:ensureQuickFormulaParts(attack),effectiveAttack=healing?null:quickFormulaBreakdown(character,index,"attack"),effectiveDamage=healing?null:quickFormulaBreakdown(character,index,"damage"),attributeLabel=quickAttackAttribute(attack)==="foco"?"Foco":"Corpo",positions=healing?[]:quickAttackPositions(attack),linked=Boolean(attack.linkedWeaponId),formulaFields=healing?`<label>Teste<input id="cinematicAttackRoll" value="${esc(shownRoll)}" data-source-formula="${esc(rawRoll)}"></label><label>Fórmula de cura<input id="cinematicAttackDamage" value="${esc(shownEffect)}" data-source-formula="${esc(rawEffect)}"></label>`:`<section class="quick-formula-editor"><h3>Ataque</h3><label>Fórmula 1 — Dados efetivos<input value="${esc(effectiveAttack?.dice||parts.attack.dice)}" readonly></label><label>Dados base<input id="quickAttackDice" value="${esc(parts.attack.dice)}" placeholder="1d12 + 1d8" ${linked?"readonly":""}></label><h4>Fórmula 2 — Bônus</h4><div class="quick-bonus-grid"><label><span class="quick-attribute-label">${attributeLabel}</span><input value="Automático" disabled></label><label>Habilidade<input id="quickAttackAbility" type="number" value="${Number(effectiveAttack?.ability??parts.attack.ability)||0}" ${linked?"readonly":""}></label><label>Assimilação<input value="${Number(effectiveAttack?.assimilation)||0}" readonly></label></div><h3>Dano</h3><label>Fórmula 1 — Dados efetivos<input value="${esc(effectiveDamage?.dice||parts.damage.dice)}" readonly></label><label>Dados base<input id="quickDamageDice" value="${esc(parts.damage.dice)}" placeholder="1d8 + 1d6" ${linked?"readonly":""}></label><h4>Fórmula 2 — Bônus</h4><div class="quick-bonus-grid"><label><span class="quick-attribute-label">${attributeLabel}</span><input value="Automático" disabled></label><label>Habilidade<input id="quickDamageAbility" type="number" value="${Number(effectiveDamage?.ability??parts.damage.ability)||0}" ${linked?"readonly":""}></label><label>Assimilação<input value="${Number(effectiveDamage?.assimilation)||0}" readonly></label></div><h3>Distância — posições de alvo</h3><div class="quick-position-grid">${[1,2,3,4,5,6].map(position=>`<label><input type="checkbox" name="quickTargetPosition" value="${position}" ${positions.includes(position)?"checked":""} ${linked?"disabled":""}>${position}</label>`).join("")}</div><p>${linked?"Os dados base e a distância vêm do item vinculado. Bônus temporários aparecem nos campos efetivos.":"O primeiro dado é o principal. Os demais são dados secundários."}</p></section>`;
+    const part=ensureQuickFormulaParts(attack)[kind],blood=window.ECO_BLOOD_ASSIMILATION_AUTOMATION?.attackModifierSummary?.(character,index)?.[kind]||{},bridge=window.ECO_COMBAT_FORMULAS?.preview…1044 tokens truncated…el>Habilidade<input id="quickAttackAbility" type="number" value="${Number(effectiveAttack?.ability??parts.attack.ability)||0}" ${linked?"readonly":""}></label><label>Assimilação<input value="${Number(effectiveAttack?.assimilation)||0}" readonly></label></div><h3>Dano</h3><label>Fórmula 1 — Dados efetivos<input value="${esc(effectiveDamage?.dice||parts.damage.dice)}" readonly></label><label>Dados base<input id="quickDamageDice" value="${esc(parts.damage.dice)}" placeholder="1d8 + 1d6" ${linked?"readonly":""}></label><h4>Fórmula 2 — Bônus</h4><div class="quick-bonus-grid"><label><span class="quick-attribute-label">${attributeLabel}</span><input value="Automático" disabled></label><label>Habilidade<input id="quickDamageAbility" type="number" value="${Number(effectiveDamage?.ability??parts.damage.ability)||0}" ${linked?"readonly":""}></label><label>Assimilação<input value="${Number(effectiveDamage?.assimilation)||0}" readonly></label></div><h3>Distância — posições de alvo</h3><div class="quick-position-grid">${[1,2,3,4,5,6].map(position=>`<label><input type="checkbox" name="quickTargetPosition" value="${position}" ${positions.includes(position)?"checked":""} ${linked?"disabled":""}>${position}</label>`).join("")}</div><p>${linked?"Os dados base e a distância vêm do item vinculado. Bônus temporários aparecem nos campos efetivos.":"O primeiro dado é o principal. Os demais são dados secundários."}</p></section>`;
     openTablePanel(healing?"CURA":"ATAQUE RÁPIDO",attack.name||`Ataque ${index+1}`,`<div class="cinematic-attack-editor"><label>Nome<input id="cinematicAttackName" value="${esc(attack.name||"")}"></label><label>Perícia${skillField}</label>${formulaFields}${healing?"":`<label>Margem de crítico<input id="quickCriticalMargin" type="number" min="0" max="10" value="${Math.max(0,Number(attack.criticalMargin)||0)}"></label><small>0: crítico no 12 • 1: 11–12 • 2: 10–12</small><label>Tipo de dano<select id="cinematicAttackType">${damageTypes.map(([value,label])=>`<option value="${value}" ${selectedType===value?"selected":""}>${label}</option>`).join("")}</select></label>`}<button id="saveCinematicAttack" class="primary-button full-button">Salvar ataque</button></div>`);
     if(!healing){const baseMargin=Math.max(0,Number(attack.criticalMargin)||0),specialist=selectedSkill==="luta"&&cinematicHasAbility(character,"especialista-em-criticos")?1:0,effective=baseMargin+specialist,info=document.createElement("div");info.className="table-panel-card";info.id="quickCriticalEffective";info.innerHTML=`<strong>Margem efetiva: ${effective}</strong><p>Crítico com ${Math.max(2,12-effective)}–12 no dado principal${specialist?" • Especialista em Críticos +1":""}.</p>`;document.getElementById("quickCriticalMargin")?.closest("label")?.after(info)}
     document.getElementById("cinematicAttackSkill")?.addEventListener("change",event=>{const label=String(event.target.value).toLowerCase()==="pontaria"?"Foco":"Corpo";document.querySelectorAll(".quick-attribute-label").forEach(element=>element.textContent=label)});
@@ -465,6 +451,27 @@ function clearCinematicResults(){
     if(resultRenderFrame){cancelAnimationFrame(resultRenderFrame);resultRenderFrame=0}
     [["cinematicResult","RESULTADO"],["cinematicPreviousResult","ANTERIOR"]].forEach(([id,label])=>{const root=document.getElementById(id);if(!root)return;root.removeAttribute("data-signature");root.removeAttribute("data-history-signature");root.classList.remove("critical-result","result-flash");root.innerHTML=`<span>${label}</span><strong>—</strong><small></small>`});
     document.querySelectorAll(".cinematic-slot").forEach(slot=>{slot.dataset.cinematicSource=""});decorateTokens();renderHud();return true;
+}
+function removeMasterSelectedEntity(){
+    if(currentTableRole!=="master"||sceneMode()!=="combat"||!currentTableCampaign)return false;
+    const selection=cinematicSelection?.type==="player"||cinematicSelection?.type==="enemy"
+        ?cinematicSelection
+        :masterControlledEnemy()?{type:"enemy",entity:masterControlledEnemy()}:null;
+    if(!selection)return false;
+    const entity=selection.type==="player"
+        ?(currentTableCampaign.players||[]).find(item=>String(item.characterId)===String(selection.entity.characterId))||selection.entity
+        :(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(selection.entity.enemyId||selection.entity.id))||selection.entity;
+    const label=selection.type==="player"?"remover este personagem da mesa":"remover esta ameaça do cenário";
+    if(!window.confirm(`Deseja ${label}?`))return true;
+    removeEntityFromScene(selection.type,entity);
+    cinematicSelection=null;
+    if(selection.type==="enemy"){
+        const enemies=currentTableCampaign.enemies||[];
+        masterPreviewIndex=Math.max(0,Math.min(masterPreviewIndex,enemies.length-1));
+        masterControlledEnemyId=enemies[masterPreviewIndex]?.enemyId||enemies[masterPreviewIndex]?.id||null;
+    }
+    refresh();
+    return true;
 }
 function redirectLegacyEnemySheet(enemy,position){
     if(!enemy)return;
@@ -567,6 +574,13 @@ document.addEventListener("DOMContentLoaded",()=>{
     const masterHiddenKey=()=>`eco_master_sheet_hidden_${currentTableCampaign?.id||currentTableCampaign?.code||"table"}`;
     const restoreSheetPreference=()=>{document.body.classList.toggle("eco-sheet-hidden",currentTableRole==="player"&&localStorage.getItem(hiddenKey())==="1");document.body.classList.toggle("eco-master-sheet-hidden",currentTableRole==="master"&&localStorage.getItem(masterHiddenKey())==="1")};
     restoreSheetPreference();
+    document.addEventListener("keydown",event=>{
+        if(event.key!=="Delete"||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
+        const target=event.target;
+        if(target instanceof Element&&target.closest("input,textarea,select,[contenteditable='true'],[role='textbox'],.table-panel-overlay:not(.hidden),.position-modal:not(.hidden)"))return;
+        if(!document.body.classList.contains("cinematic-master"))return;
+        if(removeMasterSelectedEntity())event.preventDefault();
+    });
     document.querySelector(".table-play-area")?.addEventListener("contextmenu",event=>{if(!["player","master"].includes(currentTableRole)||event.target.closest("input,textarea,select,.table-panel-overlay,.table-side-panel"))return;event.preventDefault();if(currentTableRole==="master"){const hidden=!document.body.classList.contains("eco-master-sheet-hidden");document.body.classList.toggle("eco-master-sheet-hidden",hidden);localStorage.setItem(masterHiddenKey(),hidden?"1":"0")}else{const hidden=!document.body.classList.contains("eco-sheet-hidden");document.body.classList.toggle("eco-sheet-hidden",hidden);localStorage.setItem(hiddenKey(),hidden?"1":"0")}renderHud()});
     window.openEnemyControlSheet=redirectLegacyEnemySheet;
     try{openEnemyControlSheet=redirectLegacyEnemySheet}catch(error){}

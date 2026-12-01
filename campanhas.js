@@ -651,54 +651,10 @@ async function editCampaign(id){
 
     }
 
-    const newName = prompt(
-        "Nome da campanha:",
-        campaign.name
-    );
-
-    if(newName === null){
-
-        return;
-
-    }
-
-    const name =
-        newName.trim();
-
-    if(!name){
-
-        alert(
-            "O nome da campanha não pode ficar vazio."
-        );
-
-        return;
-
-    }
-
-    const newDescription = prompt(
-        "Descrição da campanha:",
-        campaign.description || ""
-    );
-
-    if(newDescription === null){
-
-        return;
-
-    }
-
-    campaign.name = name;
-
-    campaign.description =
-        newDescription.trim();
-
-    campaign.updatedAt =
-        Date.now();
-
-    saveCampaigns();
-
-    renderCampaigns(
-        searchCampaignInput?.value || ""
-    );
+    // Reusa o formulário completo para permitir editar também limite,
+    // sistema e senha do mestre sem alterar os dados da campanha aqui.
+    window.location.href =
+        `editor-campanha.html?id=${encodeURIComponent(campaign.id)}`;
 
 }
 
