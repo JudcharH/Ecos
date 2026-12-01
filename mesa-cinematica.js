@@ -484,9 +484,8 @@ function renderHud(){
             :`<div class="hud-identity"><strong>${esc(name)}</strong><p>Aguardando a ficha do jogador.</p><button data-master-reset>Controles do mestre</button></div>`;
         root.querySelector("[data-v3-art]")?.removeAttribute("title");
         root.querySelector("[data-master-reset]").onclick=()=>{cinematicSelection=null;renderHud();};
-        return;
     }
-    if(sceneMode()!=="combat"){root.classList.add("hud-layout-master","hud-layout-narrative");root.innerHTML=narrativeHud()}
+    else if(sceneMode()!=="combat"){root.classList.add("hud-layout-master","hud-layout-narrative");root.innerHTML=narrativeHud()}
     else if(currentTableRole==="player"){root.classList.add("hud-layout-player");root.innerHTML=playerHud(currentTableCharacter||{})}
     else if(currentTableRole!=="master"&&cinematicSelection?.type==="enemy"){const enemy=liveEnemyFromSelection();if(enemy)cinematicSelection.entity=enemy;root.classList.add("hud-layout-enemy");root.innerHTML=enemyHud(enemy||cinematicSelection.entity)}
     else if(cinematicSelection?.type==="player"){
