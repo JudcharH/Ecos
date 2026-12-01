@@ -516,6 +516,7 @@ async function saveRemoteSheet(character){
         const sheet=projectSheet(character),revision=Date.now();
         s.sheets.set("eco-player-"+id,sheet);
         await s.api.setDoc(s.api.doc(s.masterEditRef.parent,id),{sheet:JSON.stringify(sheet),revision});
+        sync();
         document.dispatchEvent(new Event("eco:sheet"));
         status("Alteração enviada ao jogador.");
         return true;
