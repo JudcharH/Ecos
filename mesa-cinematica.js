@@ -11,6 +11,22 @@ const videoPattern=/\.(webm|mp4)(?:$|[?#])/i;
 
 function esc(value){return String(value??"").replace(/[&<>'"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[char]))}
 function liveCharacter(id){return typeof getLiveCharacter==="function"?getLiveCharacter(id):null}
+function tokenPlayerModel(entry){
+    const id=entry?.characterId||entry?.id,local=liveCharacter(id),base=local||entry||{};
+    if(!entry?.onlinePresence)return base;
+    const remote=window.ECO_ONLINE_TABLE?.getSheet?.(id);
+    if(!remote)return base;
+    const baseStatus=base.status||{},remoteStatus=remote.status||{};
+    const remoteMax=Math.max(0,Number(remoteStatus.pvMax)||0),baseMax=Math.max(0,Number(baseStatus.pvMax)||Number(base.pv)||0);
+    return{
+        ...base,
+        name:remote.name||base.name||entry.name,
+        photo:base.photo||entry.photo||remote.photo||"",
+        status:{...baseStatus,...remoteStatus,pvAtual:remoteStatus.pvAtual??baseStatus.pvAtual??base.pv??0,pvMax:remoteMax||baseMax,pvTemp:remoteStatus.pvTemp??baseStatus.pvTemp??base.body?.temporaryPV??0},
+        lifeMode:remote.lifeMode||base.lifeMode,
+        heart:remote.heart||base.heart
+    };
+}
 function mediaNode(source,name,media={},portrait=false){
     if(!source)return `<span class="cinematic-fallback">${esc((name||"?").slice(0,1).toUpperCase())}</span>`;
     const style=`--media-scale:${Math.max(40,Math.min(200,Number(media.scale)||100))/100};--media-x:${Math.max(-200,Math.min(200,Number(media.offsetX)||0))}px;--media-y:${Math.max(-200,Math.min(200,Number(media.offsetY)||0))}px;--media-flip:${media.flip?-1:1}`;
@@ -86,7 +102,7 @@ function decorateTokens(){
             return;
         }
         let model=found.type==="enemy"&&typeof hydrateEnemyMedia==="function"?hydrateEnemyMedia(found.entity):found.entity;
-        if(found.type==="player")model=liveCharacter(model.characterId)||model;
+        if(found.type==="player")model=tokenPlayerModel(model);
         const wounded=(model.conditions||[]).some(condition=>String(typeof condition==="string"?condition:condition.id||condition.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado");
         const media=model.combatMedia||{},enemySize=found.type==="enemy"?Math.max(1,Number(found.entity.size)||1):1,displayMedia={...media,scale:Number(media.scale)||100},source=(wounded&&(media.woundedIdle||model.woundedPhoto))||media.idle||model.photo||model.image||"",portrait=false;
         const latestRoll=latestEntityRoll(found.entity,found.type),vitalSignature=found.type==="player"?`${Number(model.status?.pvAtual)||0}:${Number(model.status?.pvMax)||0}:${Number(model.status?.pvTemp??model.body?.temporaryPV)||0}:${wounded}`:"",sourceSignature=`${source}:${portrait}:${displayMedia.scale}:${displayMedia.offsetX||0}:${displayMedia.offsetY||0}:${Boolean(displayMedia.flip)}:${latestRoll?.id||""}:${latestRoll?.total??""}:${vitalSignature}`;
@@ -615,7 +631,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(typeof originalSaveCampaign==="function")window.saveTableCampaign=function(){const value=originalSaveCampaign.apply(this,arguments);scheduleResultRender(false);return value};
     try{saveTableCampaign=window.saveTableCampaign}catch(error){}
     document.addEventListener("eco:campaign-render",()=>{refreshCurrentTableCampaign?.();refresh()});
-    document.addEventListener("eco:sheet",()=>{if(cinematicSelection?.entity?.onlinePresence)renderHud();});
+    document.addEventListener("eco:sheet",()=>{decorateTokens();if(cinematicSelection?.entity?.onlinePresence)renderHud();});
     document.addEventListener("eco:v3-render",()=>{refreshCurrentTableCampaign?.();refreshCurrentTableCharacter?.();refresh()});
     document.addEventListener("eco:roll-render",()=>{refreshCurrentTableCampaign?.();decorateTokens();scheduleResultRender(false)});
     requestAnimationFrame(refresh);

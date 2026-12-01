@@ -124,6 +124,18 @@ assert.match(js,/rolls\.at\(-2\)/);
 assert.match(js,/function latestEntityRoll/);
 assert.match(js,/cinematic-entity-result/);
 assert.match(css,/\.cinematic-entity-result/);
+const tokenModelSource=js.match(/function tokenPlayerModel\(entry\)\{[\s\S]*?\n\}/)?.[0];
+assert.ok(tokenModelSource,"Token de jogador deve considerar ficha online compartilhada");
+const tokenModelSandbox={
+    liveCharacter:()=>({name:"Sentinela",status:{pvAtual:20,pvMax:20,pvTemp:0}}),
+    window:{ECO_ONLINE_TABLE:{getSheet:()=>({name:"Sentinela",lifeMode:"classic",status:{pvAtual:8,pvMax:30,pvTemp:4}})}}
+};
+vm.runInNewContext(`${tokenModelSource}\nthis.buildTokenModel=tokenPlayerModel;`,tokenModelSandbox);
+const remoteToken=tokenModelSandbox.buildTokenModel({characterId:"eco-player-sentinel",onlinePresence:true,name:"Sentinela",position:2});
+assert.equal(remoteToken.status.pvAtual,8,"Barra deve usar PV atual da ficha online");
+assert.equal(remoteToken.status.pvMax,30,"Barra deve usar PV máximo da ficha online");
+assert.equal(remoteToken.status.pvTemp,4,"Barra deve sincronizar PV temporário");
+assert.match(js,/addEventListener\("eco:sheet",\(\)=>\{decorateTokens\(\)/,"Atualização de ficha remota deve redesenhar barras nos tokens");
 assert.match(js,/function classicVitalHtml/);
 assert.match(js,/bodyHtml\(model,true,false,true,true\)/);
 assert.match(js,/function persistCinematicCharacter/);
