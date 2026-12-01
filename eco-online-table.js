@@ -55,6 +55,22 @@ function projectSheet(c){
         onlineRolls:publicRolls(c.onlineRolls,12)
     };
 }
+function mergeCharacterArtwork(incoming,local){
+    if(!local||typeof local!=="object")return incoming;
+    const merged={...local,...incoming};
+    for(const key of ["photo","image","woundedPhoto"]){
+        if(!merged[key])merged[key]=local[key]||"";
+    }
+    for(const key of ["combatMedia","restMedia"]){
+        const localMedia=local[key]&&typeof local[key]==="object"?local[key]:{};
+        const incomingMedia=incoming[key]&&typeof incoming[key]==="object"?incoming[key]:{};
+        merged[key]={...localMedia,...incomingMedia};
+        for(const [mediaKey,mediaValue] of Object.entries(localMedia)){
+            if(!merged[key][mediaKey])merged[key][mediaKey]=mediaValue;
+        }
+    }
+    return merged;
+}
 function project(c){
     return {
         players:(c.players||[]).filter(v=>v.characterId).slice(0,12).map(v=>({...player(v,str(v.characterId)),sheetId:str(v.sheetId||v.remoteCharacterId,100)})),
@@ -586,8 +602,13 @@ async function start(){
                         incomingRolls.push(...projected.onlineRolls);
                         if(projected.id){
                             const characterRef=api.doc(db,"ecoCampaigns",id,"characters",projected.id);
-                            const promoted={...projected,photo:asset(projected.photo),updatedAt:Math.max(Number(projected.updatedAt)||0,Date.now())};
-                            void api.setDoc(characterRef,{characterId:projected.id,controllerUid:doc.id,sheet:JSON.stringify(promoted),position:pos(s.roster.find(item=>item.uid===doc.id)?.position),updatedAt:promoted.updatedAt},{merge:true}).catch(failed);
+                            void (async()=>{
+                                const existing=await api.getDoc(characterRef),existingData=existing.exists()?existing.data():null;
+                                const incomingRevision=Number(projected.updatedAt)||0,canonicalRevision=Number(existingData?.updatedAt)||0;
+                                if(existingData&&canonicalRevision>=incomingRevision)return;
+                                const revision=incomingRevision||Date.now(),promoted={...projected,photo:asset(projected.photo),updatedAt:revision};
+                                await api.setDoc(characterRef,{characterId:projected.id,controllerUid:doc.id,sheet:JSON.stringify(promoted),position:pos(s.roster.find(item=>item.uid===doc.id)?.position),updatedAt:revision},{merge:true});
+                            })().catch(failed);
                         }
                     }
                 }catch(error){console.warn("Ficha de mesa inválida",error?.name);}
@@ -606,7 +627,7 @@ async function start(){
                     if(data.controllerUid)s.sheets.set("eco-player-"+data.controllerUid,sheet);
                     if(!s.owner&&String(sheet.id)===String(currentTableCharacter?.id)){
                         const latest=Number(sheet.updatedAt)||0,local=Number(currentTableCharacter.updatedAt)||0;
-                        if(latest>=local){Object.assign(currentTableCharacter,sheet);persistCanonicalCharacter(currentTableCharacter);document.dispatchEvent(new CustomEvent("eco:v3-render"));}
+                        if(latest>=local){Object.assign(currentTableCharacter,mergeCharacterArtwork(sheet,currentTableCharacter));persistCanonicalCharacter(currentTableCharacter);document.dispatchEvent(new CustomEvent("eco:v3-render"));}
                     }
                 }catch(error){console.warn("Ficha compartilhada inválida",error?.name);}
             }
@@ -696,5 +717,5 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,playerVitalIndex,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet};
+window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,mergeCharacterArtwork,playerVitalIndex,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet};
 })();
