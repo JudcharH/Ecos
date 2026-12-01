@@ -566,6 +566,21 @@ Nenhum jogador entrou ainda.
 
 </section>
 
+<section id="campaignRosterManager" class="editor-card campaign-roster-manager hidden">
+<span class="section-label">GERENCIAMENTO</span>
+<h2>Jogadores e fichas</h2>
+<p>Remova uma ficha desta campanha sem apagar a ficha pessoal, ou remova o acesso de um jogador.</p>
+<div class="roster-manager-group">
+<h3>Fichas nesta campanha</h3>
+<div id="campaignSheetList" class="campaign-management-list"></div>
+</div>
+<div class="roster-manager-group">
+<h3>Jogadores online</h3>
+<div id="campaignOnlinePlayerList" class="campaign-management-list"><p class="campaign-management-empty">Carregando participantes…</p></div>
+</div>
+<small id="campaignRosterStatus" role="status"></small>
+</section>
+
 </aside>
 
 </div>
@@ -655,6 +670,8 @@ Continuar
 </div>
 
 <script src="rpg-systems.js"></script>
+<script src="firebase-config.js"></script>
+<script src="eco-campaign-invites.js"></script>
 <script src="editor-campanha.js"></script>
 
 </body>
