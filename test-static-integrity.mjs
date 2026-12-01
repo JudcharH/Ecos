@@ -19,6 +19,5 @@ const campaignEditor=fs.readFileSync("editor-campanha.js","utf8");
 assert.match(campaignList,/editor-campanha\.html\?id=\$\{encodeURIComponent\(campaign\.id\)\}/,"Editar campanha deve abrir o editor completo com o ID existente");
 assert.match(campaignEditor,/campaignMaxPlayers\.value\s*=\s*editingCampaign\.maxPlayers/,"Editor deve carregar o limite atual de jogadores");
 assert.match(campaignEditor,/campaignMasterPassword\.value\s*=\s*editingCampaign\.masterPassword/,"Editor deve carregar a senha atual do mestre");
-assert.match(campaignEditor,/editingCampaign\.maxPlayers\s*=\s*maxPlayers/,"Editor deve salvar o novo limite de jogadores");
-assert.match(campaignEditor,/editingCampaign\.masterPassword\s*=\s*masterPassword/,"Editor deve salvar a nova senha do mestre");
+assert.match(campaignEditor,/applyCampaignEditorSettings\(latestCampaign,\{[\s\S]*?maxPlayers,[\s\S]*?masterPassword,/,"Editor deve salvar limite e senha sobre a versão mais recente da campanha");
 console.log(JSON.stringify({ok:true,pages:htmlFiles.length,assets:true,duplicateIds:false},null,2));

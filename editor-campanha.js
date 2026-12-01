@@ -1006,6 +1006,10 @@ function markUnsaved(){
 =                    SALVAR CAMPANHA
 ==========================================================*/
 
+function applyCampaignEditorSettings(campaign,settings){
+    return {...campaign,...settings};
+}
+
 async function saveCampaign(){
 
     const name =
@@ -1172,57 +1176,50 @@ if(
 
     if(editingCampaign){
 
-        editingCampaign.name =
-            name;
+        // A campanha pode ter recebido alterações de outra aba enquanto o
+        // editor estava aberto (entrada de jogadores, ficha, mesa online).
+        // Recarrega o registro mais recente e modifica somente as opções do
+        // formulário para não sobrescrever esses dados com uma cópia antiga.
+        let latestCampaigns;
+        try{
+            const stored=JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");
+            latestCampaigns=Array.isArray(stored)?stored:campaigns;
+        }catch(error){
+            console.error("Não foi possível reler as campanhas antes de salvar.",error);
+            latestCampaigns=campaigns;
+        }
 
-        editingCampaign.description =
-            description;
-
-        editingCampaign.maxPlayers =
-            maxPlayers;
-
-        editingCampaign.visibility =
-            visibility;
-
-            const existingPlayers =
-    Array.isArray(
-        editingCampaign.players
-    )
-        ? editingCampaign.players
-        : [];
-
-
-/*
-    Se já houver jogadores,
-    mantém o sistema antigo.
-*/
-
-if(existingPlayers.length === 0){
-
-    editingCampaign.systemId =
-        selectedSystemId;
-
-}
-else{
-
-    editingCampaign.systemId =
-        normalizeRPGSystemId(
-            editingCampaign.systemId
+        const latestIndex=latestCampaigns.findIndex(
+            campaign=>String(campaign.id)===String(editingCampaign.id)
         );
 
-}
+        if(latestIndex<0){
+            showEditorMessage(
+                "Campanha não encontrada",
+                "A campanha não foi alterada. Atualize a lista de campanhas e tente novamente."
+            );
+            return;
+        }
 
-        editingCampaign.inviteCode =
-            currentInviteCode;
+        campaigns=latestCampaigns;
+        const latestCampaign=campaigns[latestIndex];
+        const existingPlayers=Array.isArray(latestCampaign.players)?latestCampaign.players:[];
+        const systemId=existingPlayers.length===0
+            ?selectedSystemId
+            :normalizeRPGSystemId(latestCampaign.systemId);
 
-        editingCampaign.masterPassword =
-            masterPassword;
-
-        editingCampaign.cover =
-            cover;
-
-        editingCampaign.updatedAt =
-            Date.now();
+        editingCampaign=applyCampaignEditorSettings(latestCampaign,{
+            name,
+            description,
+            maxPlayers,
+            visibility,
+            systemId,
+            inviteCode:currentInviteCode,
+            masterPassword,
+            cover,
+            updatedAt:Date.now()
+        });
+        campaigns[latestIndex]=editingCampaign;
 
     }
 
