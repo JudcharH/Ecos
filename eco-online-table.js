@@ -6,6 +6,23 @@ const art=v=>typeof v==="string"&&(/^\/?assets\/[a-z0-9_./-]+$/i.test(v)||v.leng
 const asset=v=>typeof v==="string"&&/^\/?assets\/[a-z0-9_./-]+$/i.test(v)?v.slice(0,240):"";
 const player=(v,id)=>({characterId:id,name:str(v.name)||"Personagem",position:pos(v.position),photo:asset(v.photo)});
 const integer=(v,max=100000)=>Math.min(max,Math.max(0,Math.trunc(Number(v)||0)));
+const MEDIA_SLOTS=new Set(["idle","woundedIdle","attack","damage","movement","ability","dying","death"]);
+function applyCampaignMedia(s,character){
+    if(!s||!character)return character;
+    const characterId=String(character.id||"");
+    if(!characterId)return character;
+    for(const media of s.media?.values?.()||[]){
+        if(String(media.characterId)!==characterId||!MEDIA_SLOTS.has(media.slot)||!media.content)continue;
+        character.combatMedia=character.combatMedia&&typeof character.combatMedia==="object"?character.combatMedia:{};
+        character.combatMedia[media.slot]=media.content;
+        if(media.slot==="idle")character.photo=media.content;
+        if(media.slot==="woundedIdle")character.woundedPhoto=media.content;
+    }
+    return character;
+}
+function sharedMedia(s,characterId,slot){
+    return [...(s?.media?.values?.()||[])].find(media=>String(media.characterId)===String(characterId)&&media.slot===slot)?.content||"";
+}
 function publicRoll(v){
     if(!v||v.type!=="roll"||!str(v.id,100))return null;
     return {
@@ -493,6 +510,15 @@ function sync(){
     timer=setTimeout(async ()=>{
         if(scope!==s||s.auth.currentUser?.uid!==s.uid)return;
         await send(s,s.write,next,"sent");
+        if(!s.owner&&!s.mediaMigrationDone&&currentTableCharacter){
+            s.mediaMigrationDone=true;
+            const localMedia={...(currentTableCharacter.combatMedia||{})};
+            if(!localMedia.idle)localMedia.idle=currentTableCharacter.photo||"";
+            if(!localMedia.woundedIdle)localMedia.woundedIdle=currentTableCharacter.woundedPhoto||"";
+            for(const [slot,content] of Object.entries(localMedia))
+                if(MEDIA_SLOTS.has(slot)&&typeof content==="string"&&content.startsWith("data:"))
+                    await saveCharacterMedia(currentTableCharacter,slot,content);
+        }
         if(s.owner&&scope===s&&s.auth.currentUser?.uid===s.uid&&currentTableCampaign?.id===s.localId){
             const view=projectCombat(currentTableCampaign.combat||{},currentTableCampaign.chatMessages||[]);
             view.playerVitals=playerVitalIndex(s.sheets,s.roster);
@@ -527,6 +553,8 @@ function apply(s){
             const byId=new Map(joined.map(v=>[String(v.characterId),v]));
             for(const value of s.board.players||[]){
                 const remote={...value,onlinePresence:true};
+                const portrait=sharedMedia(s,remote.sheetId||remote.characterId,"idle");
+                if(portrait)remote.photo=portrait;
                 const own="eco-player-"+s.uid;
                 if(value.characterId===own&&currentTableCharacter){remote.sheetId=currentTableCharacter.id;remote.characterId=currentTableCharacter.id;remote.id=currentTableCharacter.id;}
                 byId.set(String(remote.characterId),{...byId.get(String(remote.characterId)),...remote});
@@ -542,6 +570,10 @@ function apply(s){
             currentTableCampaign.combat={...s.combat,turnOrder:turnOrder.map(map),initiativeRequest:initiativeRequest?{...initiativeRequest,participants:initiativeRequest.participants.map(map)}:null};
         }
         currentTableCampaign.players=[...local,...joined];
+        for(const entry of currentTableCampaign.players){
+            const portrait=sharedMedia(s,entry.sheetId||entry.characterId,"idle");
+            if(portrait)entry.photo=portrait;
+        }
         saveTableCampaign();
         renderCombatPositions();
         document.dispatchEvent(new CustomEvent("eco:campaign-render"));
@@ -560,7 +592,20 @@ async function start(){
         const owner=currentTableRole==="master"&&!campaign.sharedGuest&&access.data().ownerUid===uid;
         if(currentTableRole==="master"&&!owner)throw new Error("Conta sem acesso online de mestre.");
         const board=api.doc(db,"ecoCampaigns",id,"session","board");
-        const s=scope={auth,api,db,sharedId:id,uid,owner,localId:campaign.id,roster:[],board:null,sheets:new Map(),sheetFetches:new Set(),sceneRef:api.doc(db,"ecoCampaigns",id,"session","scene"),sheetRef:api.doc(db,"ecoCampaigns",id,"sheets",uid),masterEditRef:api.doc(db,"ecoCampaigns",id,"masterSheetEdits",uid),write:owner?board:api.doc(db,"ecoCampaigns",id,"presence",uid)};
+        const s=scope={auth,api,db,sharedId:id,uid,owner,localId:campaign.id,roster:[],board:null,sheets:new Map(),sheetFetches:new Set(),media:new Map(),mediaMigrationDone:false,sceneRef:api.doc(db,"ecoCampaigns",id,"session","scene"),sheetRef:api.doc(db,"ecoCampaigns",id,"sheets",uid),masterEditRef:api.doc(db,"ecoCampaigns",id,"masterSheetEdits",uid),write:owner?board:api.doc(db,"ecoCampaigns",id,"presence",uid)};
+        api.onSnapshot(api.collection(db,"ecoCampaigns",id,"characterMedia"),snap=>{
+            if(scope!==s)return;
+            s.media=new Map(snap.docs.map(doc=>[doc.id,doc.data()]));
+            applyCampaignMedia(s,currentTableCharacter);
+            for(const sheet of new Set(s.sheets.values()))applyCampaignMedia(s,sheet);
+            for(const entry of currentTableCampaign?.players||[]){
+                const portrait=sharedMedia(s,entry.sheetId||entry.characterId,"idle");
+                if(portrait)entry.photo=portrait;
+            }
+            document.dispatchEvent(new CustomEvent("eco:v3-render"));
+            document.dispatchEvent(new CustomEvent("eco:campaign-render"));
+            if(typeof renderCombatPositions==="function")renderCombatPositions();
+        },failed);
         s.combatRef=api.doc(db,"ecoCampaigns",id,"session","combatView");
         s.commandRef=api.doc(db,"ecoCampaigns",id,"combatInputs",uid);
         if(owner)api.onSnapshot(api.collection(db,"ecoCampaigns",id,"combatInputs"),snap=>{
@@ -621,13 +666,17 @@ async function start(){
         api.onSnapshot(api.collection(db,"ecoCampaigns",id,"characters"),snap=>{
             for(const doc of snap.docs){
                 try{
-                    const data=doc.data(),sheet=projectSheet(JSON.parse(data.sheet));
+                    const data=doc.data(),sheet=applyCampaignMedia(s,projectSheet(JSON.parse(data.sheet)));
                     if(!sheet.id)sheet.id=String(data.characterId||doc.id);
                     s.sheets.set(sheet.id,sheet);
                     if(data.controllerUid)s.sheets.set("eco-player-"+data.controllerUid,sheet);
                     if(!s.owner&&String(sheet.id)===String(currentTableCharacter?.id)){
-                        const latest=Number(sheet.updatedAt)||0,local=Number(currentTableCharacter.updatedAt)||0;
-                        if(latest>=local){Object.assign(currentTableCharacter,mergeCharacterArtwork(sheet,currentTableCharacter));persistCanonicalCharacter(currentTableCharacter);document.dispatchEvent(new CustomEvent("eco:v3-render"));}
+                        // O snapshot canônico do mestre é autoritativo para PV.
+                        // O relógio local pode estar adiantado e não deve preservar 0/1 obsoleto.
+                        Object.assign(currentTableCharacter,mergeCharacterArtwork(sheet,currentTableCharacter));
+                        applyCampaignMedia(s,currentTableCharacter);
+                        persistCanonicalCharacter(currentTableCharacter);
+                        document.dispatchEvent(new CustomEvent("eco:v3-render"));
                     }
                 }catch(error){console.warn("Ficha compartilhada inválida",error?.name);}
             }
@@ -713,9 +762,33 @@ async function saveRemoteSheet(character){
         return true;
     }catch(error){status("Não foi possível enviar a edição. Confira as regras do Firestore.");console.error(error?.code);return false}
 }
+async function saveCharacterMedia(character,slot,content){
+    const s=scope;
+    if(!s||s.auth.currentUser?.uid!==s.uid||s.localId!==currentTableCampaign?.id)return false;
+    if(!character||!MEDIA_SLOTS.has(slot)||!String(character.id||"").match(/^[a-zA-Z0-9_-]{1,100}$/))return false;
+    if(!s.owner&&String(character.id)!==String(currentTableCharacter?.id))return false;
+    const mediaId=`${character.id}_${slot}`,ref=s.api.doc(s.db,"ecoCampaigns",s.sharedId,"characterMedia",mediaId);
+    try{
+        if(!content){await s.api.deleteDoc(ref);s.media.delete(mediaId);}
+        else{
+            if(typeof content!=="string"||content.length>750000)throw new Error("A arte precisa ter menos de 750 KB depois de compactada.");
+            const payload={characterId:String(character.id),controllerUid:s.uid,slot,content,updatedAt:Date.now()};
+            await s.api.setDoc(ref,payload);
+            s.media.set(mediaId,payload);
+        }
+        applyCampaignMedia(s,character);
+        document.dispatchEvent(new CustomEvent("eco:v3-render"));
+        if(typeof renderCombatPositions==="function")renderCombatPositions();
+        return true;
+    }catch(error){
+        status("Não foi possível compartilhar a arte. Confira as regras de mídia do Firestore.");
+        console.error(error?.code||error?.message);
+        return false;
+    }
+}
 function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,mergeCharacterArtwork,playerVitalIndex,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet};
+window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 })();
