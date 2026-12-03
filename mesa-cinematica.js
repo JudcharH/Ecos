@@ -127,15 +127,33 @@ function decorateTokens(){
     });
     (currentTableCampaign?.enemies||[]).forEach(enemy=>{const anchor=Number(enemy.position),size=Math.max(1,Number(enemy.size)||1);for(let offset=1;offset<size;offset++)document.querySelector(`.cinematic-slot[data-cinematic-type="enemy"][data-position="${anchor-offset}"]`)?.classList.add("covered")});
 }
-const masterCamera={player:0,enemy:0};
+const masterCamera={player:0,side:"enemy"};
 function focusMasterStage(){
  const formation=document.getElementById("cinematicFormation");if(!formation)return;
+ formation.dataset.view=masterCamera.side;
+ const creatures=currentTableCampaign?.enemies||[];
+ let viewed=null;
  for(const side of ["player","enemy"]){
  const slots=[...formation.querySelectorAll('.cinematic-slot.occupied[data-cinematic-type="'+side+'"]')];
- slots.forEach((slot,i)=>slot.classList.toggle("zone-focus",i===masterCamera[side]%slots.length));
+ slots.forEach((slot,i)=>{
+   const entity=entityForSlot(slot)?.entity;
+   const active=entity&&(side==="player"?i===masterCamera.player%slots.length:String(entity.enemyId||entity.id)===String(creatures[masterPreviewIndex]?.enemyId||creatures[masterPreviewIndex]?.id));
+   slot.classList.toggle("zone-focus",!!active);
+   if(active&&side===masterCamera.side)viewed=side==="player"?tokenPlayerModel(entity):entity;
+ });
  }
  let nav=document.getElementById("zoneMasterCamera");
- if(!nav){nav=document.createElement("nav");nav.id="zoneMasterCamera";formation.after(nav);nav.innerHTML='<button data-side="player">↻ Jogador</button><button data-side="enemy">↻ Ameaça</button>';nav.onclick=e=>{const s=e.target.closest("button")?.dataset.side;if(s){masterCamera[s]++;focusMasterStage()}}}
+ if(!nav){nav=document.createElement("nav");nav.id="zoneMasterCamera";formation.after(nav);nav.onclick=e=>{
+   const action=e.target.closest("button")?.dataset.camera;if(!action)return;
+   if(action==="flip")masterCamera.side=masterCamera.side==="enemy"?"player":"enemy";
+   else if(masterCamera.side==="player")masterCamera.player++;
+   else {const list=currentTableCampaign.enemies||[];if(list.length)masterPreviewIndex=(masterPreviewIndex+1)%list.length;}
+   cinematicSelection=null;renderHud();focusMasterStage();
+ }}
+ const m=viewed||(masterCamera.side==="enemy"?creatures[masterPreviewIndex]:null),s=m?.status||{},v=m?.onlineVitals||{};
+ const human=m?.isHuman||/human/i.test([m?.type,m?.category,m?.kind].join(" "));
+ const temp=Number(s.pvTemp??v.pvTemp)||0,hp=temp?"TEMP "+temp:(s.pvAtual??m?.pvAtual??m?.pv??"—");
+ nav.innerHTML='<button data-camera="cycle">↻ '+esc(m?.name||(masterCamera.side==="enemy"?"Ameaça":"Jogador"))+'</button><b>PV '+esc(hp)+'</b><b>PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+((human||masterCamera.side==="player")?'<b>PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button data-camera="flip">Inverter lado</button>';
 }
 function portraitForParticipant(participant){
     const id=participant.characterId||participant.enemyId||participant.id;

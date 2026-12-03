@@ -1,4 +1,9 @@
 #zoneMasterCamera{display:none}
+#cinematicFormation[data-view=enemy] .cinematic-enemies{left:0!important;right:auto!important}
+#cinematicFormation[data-view=enemy] .cinematic-players{right:0!important;left:auto!important}
+#cinematicFormation[data-view=enemy] .cinematic-token :is(img,video){scale:-1 1}
+body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera{top:auto;bottom:clamp(7rem,17vh,12rem);right:auto;left:2%;justify-content:start;align-items:center;gap:.45rem;border-radius:.7rem;background:#17131ef2;padding:.5rem;color:white;max-width:95%;flex-wrap:wrap}
+body.cinematic-master:not(.eco-master-sheet-hidden)[data-scene-mode=combat] nav#zoneMasterCamera{bottom:auto;top:12%}
 body.cinematic-master[data-scene-mode=combat] #zoneMasterCamera{display:flex;position:absolute;top:12%;left:4%;right:4%;justify-content:space-between;pointer-events:none;z-index:8}
 #zoneMasterCamera button{pointer-events:auto;background:#21192c;color:white;border:1px solid #795a93;padding:.6rem;border-radius:.5rem}
 body.cinematic-master[data-scene-mode=combat] #cinematicFormation .cinematic-slot:not(.zone-focus){display:none!important}
