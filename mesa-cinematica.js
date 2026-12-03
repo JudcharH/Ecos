@@ -128,6 +128,23 @@ function decorateTokens(){
     (currentTableCampaign?.enemies||[]).forEach(enemy=>{const anchor=Number(enemy.position),size=Math.max(1,Number(enemy.size)||1);for(let offset=1;offset<size;offset++)document.querySelector(`.cinematic-slot[data-cinematic-type="enemy"][data-position="${anchor-offset}"]`)?.classList.add("covered")});
 }
 const masterCamera={player:0,side:"enemy"};
+let masterWheel=false;
+function masterWheelHtml(){
+ const sectors=[[["initiative","Iniciativa"],["next-round","Passar rodada"]],[["enemies","Ameaças"]],[["npcs","Aliados"]],[["dice","Dados"]],[["map","Cenário"],["music","Música"]],[["notes","Anotações"]]];
+ return '<div class="zone-wheel master-wheel" aria-label="Roda do mestre">'+sectors.map((group,i)=>'<div class="master-sector" style="--i:'+i+'">'+group.map(([key,label])=>'<button data-wheel-action="'+key+'">'+label+'</button>').join("")+'</div>').join("")+'<button class="hub" data-wheel-action="back">Voltar</button></div>';
+}
+function editThreatHP(enemy){
+ if(!enemy||currentTableRole!=="master")return;
+ const id=String(enemy.enemyId||enemy.id),body=enemy.lifeMode==="body",parts=body?bodyDamageParts(enemy,"enemy"):[],status=enemy.status||{};
+ const row=(key,label,value,max)=>'<label>'+esc(label)+'<input type="number" required min="0" max="'+max+'" value="'+value+'" data-hp="'+key+'"></label>';
+ openTablePanel("AMEAÇA","PV · "+enemy.name,'<form id="masterHpEdit" class="v3-form">'+(body?parts.filter(p=>p.state.type!=="missing").map(p=>row(p.id,p.label,p.current,enemy.bodyMaximums[p.id])).join(""):row("current","PV atuais",status.pvAtual??enemy.pvAtual??enemy.pv??0,99999)+row("max","PV máximos",status.pvMax??enemy.pvMax??enemy.pv??1,99999))+'<button class="primary-button">Salvar PV</button></form>');
+ document.getElementById("masterHpEdit").onsubmit=e=>{e.preventDefault();refreshCurrentTableCampaign();const live=currentTableCampaign.enemies.find(v=>String(v.enemyId||v.id)===id);if(!live||(live.lifeMode==="body")!==body)return;
+ const vals=Object.fromEntries(Array.from(e.target.querySelectorAll("[data-hp]"),i=>[i.dataset.hp,Math.max(0,Math.trunc(i.valueAsNumber)||0)]));live.status||={};
+ if(body){for(const part of bodyDamageParts(live,"enemy")){if(!(part.id in vals)||part.state.type==="missing")continue;const n=Math.min(live.bodyMaximums[part.id],vals[part.id]);if(part.state.type==="prosthetic")part.state.currentPV=n;else live.body[part.id]=n;}live.status.pvAtual=bodyDamageParts(live,"enemy").reduce((n,p)=>n+p.current,0);}
+ else{live.status.pvMax=Math.max(1,vals.max);live.status.pvAtual=Math.min(vals.current,live.status.pvMax);}
+ saveTableCampaign();closeCurrentPanel();renderCombatPositions();refresh();};
+}
+document.addEventListener("contextmenu",e=>{if(currentTableRole!=="master"||sceneMode()!=="combat"||!e.target.closest(".table-play-area")||e.target.closest("input,textarea,select"))return;e.preventDefault();e.stopImmediatePropagation();masterWheel=!masterWheel;focusMasterStage()},true);
 function focusMasterStage(){
  const formation=document.getElementById("cinematicFormation");if(!formation)return;
  formation.dataset.view=masterCamera.side;
@@ -144,7 +161,11 @@ function focusMasterStage(){
  }
  let nav=document.getElementById("zoneMasterCamera");
  if(!nav){nav=document.createElement("nav");nav.id="zoneMasterCamera";formation.after(nav);nav.onclick=e=>{
+   const cmd=e.target.closest("[data-wheel-action]")?.dataset.wheelAction;
+   if(cmd){masterWheel=false;focusMasterStage();if(cmd==="back")document.getElementById("leaveTable")?.click();else handleMenuAction(cmd);return}
    const action=e.target.closest("button")?.dataset.camera;if(!action)return;
+   if(action==="wheel"){masterWheel=!masterWheel;focusMasterStage();return}
+   if(action==="hp"){editThreatHP(masterControlledEnemy());return}
    if(action==="flip")masterCamera.side=masterCamera.side==="enemy"?"player":"enemy";
    else if(masterCamera.side==="player")masterCamera.player++;
    else {const list=currentTableCampaign.enemies||[];if(list.length)masterPreviewIndex=(masterPreviewIndex+1)%list.length;}
@@ -154,6 +175,8 @@ function focusMasterStage(){
  const human=m?.isHuman||/human/i.test([m?.type,m?.category,m?.kind].join(" "));
  const temp=Number(s.pvTemp??v.pvTemp)||0,hp=temp?"TEMP "+temp:(s.pvAtual??m?.pvAtual??m?.pv??"—");
  nav.innerHTML='<button data-camera="cycle">↻ '+esc(m?.name||(masterCamera.side==="enemy"?"Ameaça":"Jogador"))+'</button><b>PV '+esc(hp)+'</b><b>PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+((human||masterCamera.side==="player")?'<b>PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button data-camera="flip">Inverter lado</button>';
+ if(masterCamera.side==="enemy"&&m){const cell=nav.querySelector("b"),stack=document.createElement("div");stack.className="master-hp-stack";stack.innerHTML='<button data-camera="hp">PV '+esc(m.lifeMode==="body"?bodyDamageParts(m,"enemy").reduce((n,p)=>n+p.current,0):hp)+'</button><i data-eco-anchor hidden></i>';cell.replaceWith(stack);window.ECO_THREAT_AI?.mount(stack,m,focusMasterStage);}
+ nav.insertAdjacentHTML("beforeend",'<button data-camera="wheel">Menu</button>'+(masterWheel?masterWheelHtml():""));
 }
 function portraitForParticipant(participant){
     const id=participant.characterId||participant.enemyId||participant.id;

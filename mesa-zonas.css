@@ -1,4 +1,13 @@
 #zoneMasterCamera{display:none}
+.cinematic-master[data-scene-mode=combat] #cinematicHud:has(.master-sheet){bottom:0;min-height:0;padding:0!important;background:transparent;border:0}
+.cinematic-master[data-scene-mode=combat] .master-sheet,.cinematic-master[data-scene-mode=combat] .master-scene-dock .eco-intelligence-button{display:none!important}
+.cinematic-master[data-scene-mode=combat] .master-scene-dock{display:flex;min-height:0}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation .cinematic-formation-side{width:35%!important}
+.master-hp-stack,.master-sector{display:grid;gap:.2rem}
+#zoneMasterCamera .master-wheel{position:fixed;top:44%;left:50%;width:min(25rem,87vw,65vh);z-index:20}
+.master-wheel .master-sector{position:absolute;left:calc(50% + 32% * sin(var(--i) * 60deg));top:calc(50% - 32% * cos(var(--i) * 60deg));transform:translate(-50%,-50%)}
+#zoneMasterCamera .master-sector button{position:static;transform:none;max-width:none;font-size:.85rem;padding:.3rem}
+body.cinematic-master[data-scene-mode=combat]:not(.eco-master-sheet-hidden) nav#zoneMasterCamera:has([data-camera=wheel]){top:auto;bottom:clamp(7rem,17vh,12rem)}
 #cinematicFormation[data-view=enemy] .cinematic-enemies{left:0!important;right:auto!important}
 #cinematicFormation[data-view=enemy] .cinematic-players{right:0!important;left:auto!important}
 #cinematicFormation[data-view=enemy] .cinematic-token :is(img,video){scale:-1 1}

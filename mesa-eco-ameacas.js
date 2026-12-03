@@ -116,7 +116,7 @@ function queueDamage(enemy,player,kind,previousRequestId,counter=false){
 }
 
 function mount(root,enemy,render){
-    for(const anchor of root.querySelectorAll('.master-next-round, .master-scene-dock [data-pass-turn]')){
+    for(const anchor of root.querySelectorAll('[data-eco-anchor], .master-next-round, .master-scene-dock [data-pass-turn]')){
         const button=document.createElement("button");
         button.type="button";
         button.className="eco-intelligence-button";
