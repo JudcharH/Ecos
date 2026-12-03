@@ -48,13 +48,13 @@ assert.equal(indexedVitals.sentinela.body.leftArm,3,"Ficha com PV por membros ta
 assert.equal(indexedVitals.sentinela.heart.current,10);
 const combat=api.projectCombat({
     round:2,active:true,onlineEncounterId:"fight",currentTurnIndex:1,
-    playerVitals:{"eco-player-guest":{pvAtual:8,pvMax:26,pvTemp:3,wounded:true,secret:"private"}},
+    playerVitals:{"eco-player-guest":{pvAtual:8,pvMax:26,pvTemp:3,wounded:true,combatZone:2,defense:12,pmAtual:7,paAtual:3,secret:"private"}},
     turnOrder:[{type:"enemy",enemyId:"wolf"},{type:"player",characterId:"eco-player-guest",name:"Sentinela",rolled:true,result:15}],
     pendingAttack:{id:"private"},initiativeRequest:null
 },[{id:"roll-1",type:"roll",author:"Sentinela",characterId:"eco-player-guest",label:"Ataque • Sentinela",formula:"1d12+4",total:13,detail:"dado principal 9",rollKind:"attack",playerCritical:false,createdAt:123,privateNote:"não compartilhar"},{id:"message-1",type:"message",text:"privada"}]);
 assert.equal(combat.turnOrder[1].characterId,"eco-player-guest");
 assert.equal(combat.turnOrder[1].result,15);
-assert.deepEqual(JSON.parse(JSON.stringify(combat.playerVitals)),{"eco-player-guest":{pvAtual:8,pvMax:26,pvTemp:3,wounded:true,lifeMode:"classic",body:{},bodyMaximums:{},bodyState:{},heart:{current:0,max:0}}},"Canal de combate compartilha somente os valores necessários para barras de PV");
+assert.deepEqual(JSON.parse(JSON.stringify(combat.playerVitals)),{"eco-player-guest":{pvAtual:8,pvMax:26,pvTemp:3,wounded:true,combatZone:2,defense:12,pmAtual:7,paAtual:3,lifeMode:"classic",body:{},bodyMaximums:{},bodyState:{},heart:{current:0,max:0}}},"Canal de combate compartilha somente os valores necessários para barras de PV");
 const expandedVitals=api.projectCombat({playerVitals:Object.fromEntries(Array.from({length:24},(_,index)=>[`player-${index}`,{pvAtual:index,pvMax:20}]))});
 assert.equal(Object.keys(expandedVitals.playerVitals).length,24,"A projeção não pode truncar as chaves duplicadas de até 12 jogadores");
 assert.deepEqual(JSON.parse(JSON.stringify(combat.publicRolls)),[{id:"roll-1",type:"roll",author:"Sentinela",role:"",characterId:"eco-player-guest",label:"Ataque • Sentinela",formula:"1d12+4",total:13,detail:"dado principal 9",rollKind:"attack",attackName:"",attackSkill:"",element:"",isRitual:false,isCounterAttack:false,enemyInstanceId:"",attackVariant:"",enemyCritical:false,playerCritical:false,success:null,testSuccess:null,dt:0,resistanceDT:0,createdAt:123}],"Somente resultados públicos de rolagem são transmitidos");

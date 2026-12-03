@@ -1,0 +1,44 @@
+/* Player view only. Camera, wheel and dock are local; zone and PA belong to the sheet. */
+(()=>{
+ "use strict";
+ const names=["Perto","Central","Longo","Distante"];
+ const zone=c=>Number.isInteger(c?.combatZone)&&c.combatZone>=0&&c.combatZone<4?c.combatZone:0;
+ const esc=v=>String(v??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
+ let rituals=false,wheel=false,targetId="",allyId="";
+ const enabled=()=>typeof currentTableRole!=="undefined"&&currentTableRole==="player"&&(currentTableCampaign?.sceneMode||"combat")==="combat";
+ const redraw=()=>document.dispatchEvent(new CustomEvent("eco:v3-render"));
+ const enemies=()=> (currentTableCampaign.enemies||[]).filter(e=>Number(e.position)>0);
+ const eid=e=>String(e?.enemyId||e?.id||"");
+ const allies=()=> (currentTableCampaign.players||[]).filter(p=>p.characterId!==currentTableCharacter?.id&&p.name!==undefined);
+ function hud(c,{attackButtons,ritualButtons,pvLabel,temporary,wounded}){
+   const targets=enemies(),target=targets.find(e=>eid(e)===targetId)||targets[0];targetId=eid(target);
+   const ally=allies().find(v=>v.characterId===allyId),other=ally&&(currentTableCampaign.combat?.playerVitals?.[allyId]||ally.onlineVitals),status=c.status||{};
+   const hp=ally?(other?(other.pvTemp?'TEMP '+other.pvTemp:other.pvAtual+'/'+other.pvMax):'—'):pvLabel;
+   const menu=[["powers","Teia"],["attributes","Atributos + nível"],["skills","Perícias"],["inventory","Inventário"],["dice","Dados"],["notes","Anotações"]];
+   return `<div class="zone-hud"><div class="zone-stage"><button class="zone-actor" data-zone="art" aria-label="Arte do personagem">${media(c,true)}</button><button class="zone-actor threat" data-zone="target" aria-label="Selecionar ameaça">${target?media(typeof hydrateEnemyMedia==="function"?hydrateEnemyMedia(target):target,false):""}<strong>${esc(target?.name||"Sem ameaça")}</strong></button></div>
+   ${wheel?`<nav class="zone-wheel" aria-label="Ficha">${menu.map(([key,label],i)=>`<button style="--i:${i}" ${i?'data-v3="'+key+'"':'disabled title="Em revisão"'}>${label}</button>`).join("")}<button class="hub" data-zone="wheel" aria-label="Fechar ficha">×</button></nav>`:""}
+   <div class="zone-status"><button data-zone="allies" aria-label="Alternar aliado">↻ ${esc(ally?.name||c.name)}</button><button data-v3="pv" ${ally?"disabled":""} class="${(ally?other?.pvTemp:temporary)?"temp":(ally?other?.wounded:wounded)?"hurt":"healthy"}">PV ${esc(hp)}</button><b>PA ${esc(ally?other?.paAtual??"—":status.paAtual??0)}</b><button data-v3="pm" ${ally?"disabled":""}>PM ${esc(ally?other?.pmAtual??"—":status.pmAtual??0)}</button><b>DEF ${esc(ally?other?.defense??"—":c.defense?.total??0)}</b></div>
+   <div class="zone-actions"><button data-zone="wheel">Ficha</button><div class="zone-cards">${rituals?ritualButtons:attackButtons}</div><button ${rituals?"data-v3-create-ritual":"data-v3-create-attack"} aria-label="Criar ${rituals?"ritual":"ataque"}">＋</button>${rituals?'<button data-v3-learn-ritual>Aprender palavras</button>':""}<button data-zone="mode">${rituals?"Ataques":"Rituais"}</button><button data-zone="range">Alcance: ${names[zone(c)]}</button><button data-pass-turn>Passar rodada</button></div></div>`;
+ }
+ function media(c,own){const m=c?.combatMedia||{},src=(own&&m.back)||m.idle||c?.photo||c?.image;if(!src)return '<span class="zone-placeholder">'+esc(c?.name||"Personagem")+'</span>';return /\.(mp4|webm)(?:$|[?#])/i.test(src)?`<video src="${esc(src)}" autoplay muted loop playsinline></video>`:`<img src="${esc(src)}" alt="">`;}
+ function range(){
+   const c=currentTableCharacter,origin=zone(c);
+   openTablePanel("ALCANCE","Posição na cena",names.map((name,i)=>{const cost=Math.abs(i-origin), occupants=allies().filter(p=>{const v=currentTableCampaign.combat?.playerVitals?.[p.characterId]||p.onlineVitals||((typeof getLiveCharacter==="function")&&getLiveCharacter(p.characterId));return v && zone(v)===i}).map(p=>esc(p.name)).join(", ");return `<button class="table-panel-card" data-zone-to="${i}" ${!cost||cost>Number(c.status.paAtual)?"disabled":""}>${name} · ${cost?cost+" PA":"Atual"}${occupants?" · "+occupants:""}</button>`}).join(""));
+   document.querySelectorAll("[data-zone-to]").forEach(b=>b.onclick=()=>{const to=Number(b.dataset.zoneTo),cost=Math.abs(to-zone(c));if(!cost||cost>c.status.paAtual)return;c.combatZone=to;c.status.paAtual-=cost;window.ECO_SHEET_V3.persist(c);closeCurrentPanel();});
+ }
+ document.addEventListener("contextmenu",e=>{if(enabled()&&e.target.closest(".table-play-area")&&!e.target.closest("input,textarea")){e.preventDefault();e.stopImmediatePropagation();wheel=!wheel;redraw()}},true);
+ document.addEventListener("click",e=>{
+   if(!enabled())return;
+   if(wheel&&e.target.closest(".zone-wheel [data-v3]")){wheel=false;requestAnimationFrame(redraw)}
+   const b=e.target.closest("[data-zone]");if(!b)return;
+   switch(b.dataset.zone){
+     case "art":window.ECO_SHEET_V3.openArtManager(currentTableCharacter);return;
+     case "range":range();return;
+     case "mode":rituals=!rituals;break;
+     case "wheel":wheel=!wheel;break;
+     case "allies":{const ids=["",...allies().map(v=>v.characterId)];allyId=ids[(ids.indexOf(allyId)+1)%ids.length];break}
+     case "target":{const list=enemies(),i=list.findIndex(v=>eid(v)===targetId),t=list[i];if(!t)return;if(pendingAttackApplication){applyPendingAttackToTarget("enemy",t);return}if(pendingDamageApplication){applyPendingDamageToTarget("enemy",t);return}targetId=eid(list[(i+1)%list.length]);break}
+   }redraw();
+ });
+ window.ECO_ZONES={hud,zone,enabled,get targetId(){return targetId}};
+})();

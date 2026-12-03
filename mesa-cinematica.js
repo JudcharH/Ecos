@@ -627,6 +627,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(typeof original==="function")window.renderCombatPositions=function(){const value=original.apply(this,arguments);requestAnimationFrame(refresh);return value};
     const originalQuick=window.rollQuickAttack;
     if(typeof originalQuick==="function")window.rollQuickAttack=function(index,type){
+        if(window.ECO_ZONES?.enabled() && Number(currentTableCharacter?.combatZone)>0 && String(currentTableCharacter?.attacks?.[index]?.skill||"Luta").toLowerCase()==="luta"){addSystemChatMessage("Aproxime-se até Perto para atacar corpo a corpo.");return}
         if(window.ECO_ONLINE_TABLE?.chooseStrike(index,type))return;
         originalQuick.apply(this,arguments);
         refreshCurrentTableCampaign();

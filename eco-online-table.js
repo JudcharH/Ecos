@@ -6,7 +6,7 @@ const art=v=>typeof v==="string"&&(/^\/?assets\/[a-z0-9_./-]+$/i.test(v)||v.leng
 const asset=v=>typeof v==="string"&&/^\/?assets\/[a-z0-9_./-]+$/i.test(v)?v.slice(0,240):"";
 const player=(v,id)=>({characterId:id,name:str(v.name)||"Personagem",position:pos(v.position),photo:asset(v.photo)});
 const integer=(v,max=100000)=>Math.min(max,Math.max(0,Math.trunc(Number(v)||0)));
-const MEDIA_SLOTS=new Set(["idle","woundedIdle","attack","damage","movement","ability","dying","death"]);
+const MEDIA_SLOTS=new Set(["back","idle","woundedIdle","attack","damage","movement","ability","dying","death"]);
 function applyCampaignMedia(s,character){
     if(!s||!character)return character;
     const characterId=String(character.id||"");
@@ -55,7 +55,7 @@ function projectSheet(c){
     const projectedBody=projectBody(c);
     return {
         id:str(c.id,100),updatedAt:integer(c.updatedAt,Number.MAX_SAFE_INTEGER),name:str(c.name)||"Personagem",title:str(c.title),photo:asset(c.photo),level:Math.max(1,integer(c.level,100)),lifeMode:c.lifeMode==="body"?"body":"classic",
-        ...projectedBody,
+        ...projectedBody, combatZone:Math.min(3,integer(c.combatZone,3)),
         damageReduction:Object.fromEntries(["total","general","corporal","perfurante","sangue","morte","energia","conhecimento","medo"].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
         ecoV3:{powers:(Array.isArray(c.ecoV3?.powers)?c.ecoV3.powers:[]).slice(0,32).map(v=>({name:str(v?.name),description:str(v?.description,160),category:str(v?.category,30),element:str(v?.element,30)}))},
         attributes:Object.fromEntries(["corpo","foco","nexo","presteza","vig"].filter(key=>attributes[key]!=null).map(key=>[key,integer(attributes[key],100)])),
@@ -115,7 +115,7 @@ function projectCombat(combat={},rollMessages=[]){
     // que todos os clientes resolvam a mesma barra sem depender do cache local.
     const playerVitals=Object.fromEntries(Object.entries(combat.playerVitals||{}).slice(0,24).map(([id,v])=>[
         str(id,100),
-        {pvAtual:integer(v?.pvAtual),pvMax:integer(v?.pvMax),pvTemp:integer(v?.pvTemp),wounded:v?.wounded===true,lifeMode:v?.lifeMode==="body"?"body":"classic",...projectBody(v||{})}
+        {combatZone:integer(v?.combatZone,3),pmAtual:integer(v?.pmAtual),paAtual:integer(v?.paAtual),defense:integer(v?.defense),pvAtual:integer(v?.pvAtual),pvMax:integer(v?.pvMax),pvTemp:integer(v?.pvTemp),wounded:v?.wounded===true,lifeMode:v?.lifeMode==="body"?"body":"classic",...projectBody(v||{})}
     ]).filter(([id])=>id));
     return {
         onlineEncounterId:str(combat.onlineEncounterId),
@@ -143,7 +143,7 @@ function playerVitalIndex(sheets,roster=[]){
     for(const entry of (Array.isArray(roster)?roster:[]).slice(0,12)){
         const uid=str(entry.uid,100),sheet=sheets.get("eco-player-"+uid)||sheets.get(str(entry.characterId,100)),characterId=str(sheet?.id||entry.characterId,100);
         if(!uid||!sheet)continue;
-        const vital={pvAtual:integer(sheet.status?.pvAtual),pvMax:integer(sheet.status?.pvMax),pvTemp:integer(sheet.status?.pvTemp),wounded:(sheet.conditions||[]).some(value=>String(typeof value==="string"?value:value?.id||value?.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado"),lifeMode:sheet.lifeMode==="body"?"body":"classic",body:sheet.body||{},bodyMaximums:sheet.bodyMaximums||{},bodyState:sheet.bodyState||{},heart:sheet.heart||{current:0,max:0}};
+        const vital={combatZone:integer(sheet.combatZone,3),pmAtual:integer(sheet.status?.pmAtual),paAtual:integer(sheet.status?.paAtual),defense:integer(sheet.defense?.total),pvAtual:integer(sheet.status?.pvAtual),pvMax:integer(sheet.status?.pvMax),pvTemp:integer(sheet.status?.pvTemp),wounded:(sheet.conditions||[]).some(value=>String(typeof value==="string"?value:value?.id||value?.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado"),lifeMode:sheet.lifeMode==="body"?"body":"classic",body:sheet.body||{},bodyMaximums:sheet.bodyMaximums||{},bodyState:sheet.bodyState||{},heart:sheet.heart||{current:0,max:0}};
         result["eco-player-"+uid]=vital;
         if(characterId)result[characterId]=vital;
     }
@@ -290,7 +290,7 @@ function safeDamageFormula(value){
 function prepareStrike(sheet,index,target){
     const attack=sheet.attacks[index];
     if(!attack||attack.isHealing||!target||!pos(target.position)||Number(target.status?.pvAtual??target.pv??1)<=0||
-        (attack.targetPositions.length&&!attack.targetPositions.includes(target.position)))return null;
+        (String(attack.skill).toLowerCase()==="luta" && sheet.combatZone>0))return null;
     const formula=safeDamageFormula(resolveCharacterFormula(attack.damage,sheet));
     return formula?{attack,formula}:null;
 }
@@ -315,7 +315,7 @@ function chooseStrike(index,kind){
     if(!s||s.owner||s.auth.currentUser?.uid!==s.uid||!key||!canPassCurrentTurn()||!attack||attack.isHealing){
         status("Espere seu turno para atacar na mesa online.");return true;
     }
-    const targets=(currentTableCampaign.enemies||[]).filter(v=>pos(v.position)&&(!attack.targetPositions.length||attack.targetPositions.includes(v.position)));
+    const targets=(currentTableCampaign.enemies||[]).filter(v=>pos(v.position)&&(String(attack.skill).toLowerCase()!=="luta"||!character.combatZone)&&(!window.ECO_ZONES?.targetId||String(v.enemyId||v.id)===window.ECO_ZONES.targetId));
     openTablePanel("ATAQUE ONLINE",attack.name||"Ataque",targets.length?`<div class="table-panel-list">${targets.map((v,i)=>`<button type="button" class="table-panel-card" data-online-target="${i}">${escapeTableHTML(v.name)}</button>`).join("")}</div>`:"<p>Nenhuma ameaça está no alcance.</p>");
     document.querySelectorAll("[data-online-target]").forEach(button=>button.onclick=async()=>{
         if(button.disabled)return;
@@ -425,6 +425,7 @@ async function receiveCombat(s){
                 buttons.push(["Contra-atacar • "+candidate.name,index+3]);
             }
         });
+        if(window.ECO_ZONES?.enabled()) buttons.splice(1);
         openTablePanel("REAÇÃO ONLINE",attack.name||"Ataque",`<div class="table-panel-card"><strong>${escapeTableHTML(attack.attacker||"Ameaça")}</strong><p>Resultado do ataque: ${attack.total}</p></div><div class="attack-reaction-grid">${buttons.map(([label,index])=>`<button type="button" class="attack-reaction-button" data-eco-reaction="${index}" ${index&&integer(currentTableCharacter?.status?.paAtual)<1?"disabled":""}>${escapeTableHTML(label)}</button>`).join("")}</div>`);
         document.querySelectorAll("[data-eco-reaction]").forEach(button=>button.onclick=()=>{guestCommand("reaction",Number(button.dataset.ecoReaction),attack.id);closeCurrentPanel();});
     }
@@ -545,6 +546,13 @@ function sync(){
         if(s.owner&&scope===s&&s.auth.currentUser?.uid===s.uid&&currentTableCampaign?.id===s.localId){
             const view=projectCombat(currentTableCampaign.combat||{},currentTableCampaign.chatMessages||[]);
             view.playerVitals=playerVitalIndex(s.sheets,s.roster);
+            for(const p of (currentTableCampaign.players||[])){
+                if(p.onlinePresence||!p.characterId||typeof getLiveCharacter!=="function")continue;
+                const local=getLiveCharacter(p.characterId);if(!local)continue;
+                const sheet=projectSheet(local),key=String(p.characterId);
+                const vital=playerVitalIndex(new Map([[key,sheet]]),[{uid:key,characterId:key}])[key];
+                if(vital)view.playerVitals[key]=vital;
+            }
             view.hostHeartbeat=Date.now();
             await send(s,s.combatRef,{view:JSON.stringify(view)},"combatSent");
             for(const entry of currentTableCampaign.players||[]){

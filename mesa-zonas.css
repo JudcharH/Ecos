@@ -1,0 +1,17 @@
+body:has(.zone-hud) #cinematicFormation{display:none!important}
+#cinematicHud:has(.zone-hud){inset:0!important;width:auto!important;height:auto!important;max-height:none!important;padding:0!important;border:0;background:none!important;backdrop-filter:none;box-shadow:none;pointer-events:none}
+.zone-hud{position:absolute;inset:0;color:#faf5ff}
+.zone-hud button{pointer-events:auto;color:inherit;cursor:pointer}
+.zone-stage{position:absolute;inset:13% 5% 19%;display:flex;align-items:end;justify-content:space-between}
+.zone-actor{position:relative;width:36%;height:100%;display:grid;align-items:end;justify-items:center;border:0;background:none}
+.zone-actor img,.zone-actor video{width:100%;height:100%;object-fit:contain;object-position:center bottom;min-height:0}
+.zone-actor strong,.zone-placeholder{background:#19131feb;border:1px solid #735b80;border-radius:.6rem;padding:.45rem .8rem}
+.zone-actor strong{position:absolute;bottom:0}
+.zone-actions,.zone-status{position:absolute;display:flex;align-items:center;gap:.4rem;background:#17131eee;border:1px solid #655275;border-radius:.75rem;padding:.5rem;pointer-events:auto}
+.zone-actions{right:1%;bottom:1%;max-width:97%;overflow-x:auto}.zone-status{left:1%;bottom:5.5rem}
+.zone-actions button,.zone-status button,.zone-status b,.zone-wheel button{background:#252031;color:#fff;border:1px solid #625574;border-radius:.5rem;padding:.55rem;font:inherit;white-space:nowrap}
+.zone-status .healthy{background:#195336}.zone-status .hurt{background:#7e2638}.zone-status .temp{background:#754a98}.zone-status [data-v3=pm]{background:#224c72}
+.zone-cards{display:flex;max-width:40vw;overflow-x:auto}.zone-cards small{font-size:.8rem}
+.zone-wheel{position:absolute;left:50%;top:43%;width:min(21rem,80vw,52vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #9676b6;background:repeating-conic-gradient(from -30deg,#9271aa 0deg 1deg,#191521ee 1deg 60deg);pointer-events:auto}
+.zone-wheel button{position:absolute;left:calc(50% + 32% * sin(var(--i) * 60deg));top:calc(50% - 32% * cos(var(--i) * 60deg));transform:translate(-50%,-50%);white-space:normal;max-width:34%;font-size:.9rem}.zone-wheel button:disabled{opacity:.55}.zone-wheel .hub{top:50%;left:50%}
+@media(max-width:700px){.zone-stage{bottom:29%;inset-inline:1%}.zone-actor{width:44%}.zone-actions{flex-wrap:wrap;justify-content:center}.zone-status{bottom:7.3rem;gap:.1rem}.zone-status>*{font-size:.8rem!important}}

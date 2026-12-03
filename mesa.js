@@ -9976,7 +9976,7 @@ function applyPendingAttackToTarget(
     }
 
     const targetPosition=Number(entity?.position)||0;
-    if(targetPosition&&!(pendingAttackApplication.targetPositions||[1,2,3,4,5,6]).includes(targetPosition)){
+    if(!window.ECO_ZONES?.enabled()&&targetPosition&&!(pendingAttackApplication.targetPositions||[1,2,3,4,5,6]).includes(targetPosition)){
         addLocalAttackNotice(`Alvo fora da distância de ${pendingAttackApplication.attackName}. Posições permitidas: ${(pendingAttackApplication.targetPositions||[]).join(", ")}.`);
         return;
     }
@@ -10337,6 +10337,11 @@ function checkPendingAttackReaction(){
 function openAttackReactionPanel(
     request
 ){
+    if(window.ECO_ZONES?.enabled()){
+        openTablePanel("DEFESA","Ataque recebido",'<button type="button" class="primary-button" id="ecoKeepDefense">Manter defesa</button>');
+        document.getElementById("ecoKeepDefense").onclick=()=>answerAttackReaction("guard");
+        return;
+    }
 
     refreshCurrentTableCharacter();
 
@@ -12355,7 +12360,7 @@ function applyPendingDamageToTarget(
     }
 
     const targetPosition=Number(entity?.position)||0;
-    if(targetPosition&&!(pendingDamageApplication.targetPositions||[1,2,3,4,5,6]).includes(targetPosition)){
+    if(!window.ECO_ZONES?.enabled()&&targetPosition&&!(pendingDamageApplication.targetPositions||[1,2,3,4,5,6]).includes(targetPosition)){
         addLocalDamageNotice(`Alvo fora da distância de ${pendingDamageApplication.attackName}. Posições permitidas: ${(pendingDamageApplication.targetPositions||[]).join(", ")}.`);
         return;
     }

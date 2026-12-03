@@ -131,7 +131,7 @@ service cloud.firestore {
           return d.keys().hasOnly(['characterId','controllerUid','slot','content','updatedAt'])
             && d.characterId is string && d.characterId.size() <= 100
             && d.controllerUid == request.auth.uid
-            && d.slot in ['idle','woundedIdle','attack','damage','movement','ability','dying','death']
+            && d.slot in ['back','idle','woundedIdle','attack','damage','movement','ability','dying','death']
             && d.content is string && d.content.size() <= 750000
             && (d.content.matches('data:image/(webp|jpeg|png|gif);base64,[A-Za-z0-9+/=]+')
               || d.content.matches('data:video/(webm|mp4);base64,[A-Za-z0-9+/=]+'))
