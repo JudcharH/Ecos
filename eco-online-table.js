@@ -534,14 +534,14 @@ function sync(){
     timer=setTimeout(async ()=>{
         if(scope!==s||s.auth.currentUser?.uid!==s.uid)return;
         await send(s,s.write,next,"sent");
-        if(!s.owner&&!s.mediaMigrationDone&&currentTableCharacter){
+        if(!s.owner&&s.mediaReady&&!s.mediaMigrationDone&&Date.now()>=(s.mediaRetryAt||0)&&currentTableCharacter){
             s.mediaMigrationDone=true;
             const localMedia={...(currentTableCharacter.combatMedia||{})};
             if(!localMedia.idle)localMedia.idle=currentTableCharacter.photo||"";
             if(!localMedia.woundedIdle)localMedia.woundedIdle=currentTableCharacter.woundedPhoto||"";
             for(const [slot,content] of Object.entries(localMedia))
                 if(MEDIA_SLOTS.has(slot)&&typeof content==="string"&&content.startsWith("data:"))
-                    await saveCharacterMedia(currentTableCharacter,slot,content);
+                    if(!sharedMedia(s,currentTableCharacter.id,slot)&&content.length<=750000&&!await saveCharacterMedia(currentTableCharacter,slot,content)){s.mediaMigrationDone=false;s.mediaRetryAt=Date.now()+30000;}
         }
         if(s.owner&&scope===s&&s.auth.currentUser?.uid===s.uid&&currentTableCampaign?.id===s.localId){
             const view=projectCombat(currentTableCampaign.combat||{},currentTableCampaign.chatMessages||[]);
@@ -627,7 +627,7 @@ async function start(){
         const s=scope={auth,api,db,sharedId:id,uid,owner,localId:campaign.id,roster:[],board:null,sheets:new Map(),sheetFetches:new Set(),media:new Map(),mediaMigrationDone:false,sceneRef:api.doc(db,"ecoCampaigns",id,"session","scene"),sheetRef:api.doc(db,"ecoCampaigns",id,"sheets",uid),masterEditRef:api.doc(db,"ecoCampaigns",id,"masterSheetEdits",uid),write:owner?board:api.doc(db,"ecoCampaigns",id,"presence",uid)};
         api.onSnapshot(api.collection(db,"ecoCampaigns",id,"characterMedia"),snap=>{
             if(scope!==s)return;
-            s.media=new Map(snap.docs.map(doc=>[doc.id,doc.data()]));
+            s.mediaReady=true;s.media=new Map(snap.docs.map(doc=>[doc.id,doc.data()]));
             applyCampaignMedia(s,currentTableCharacter);
             for(const sheet of new Set(s.sheets.values()))applyCampaignMedia(s,sheet);
             for(const entry of currentTableCampaign?.players||[]){
@@ -822,5 +822,5 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
+window.ECO_ONLINE_TABLE={artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 })();

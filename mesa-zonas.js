@@ -15,12 +15,12 @@
    const ally=allies().find(v=>v.characterId===allyId),other=ally&&(currentTableCampaign.combat?.playerVitals?.[allyId]||ally.onlineVitals),status=c.status||{};
    const hp=ally?(other?(other.pvTemp?'TEMP '+other.pvTemp:other.pvAtual+'/'+other.pvMax):'—'):pvLabel;
    const menu=[["powers","Teia"],["attributes","Atributos + nível"],["skills","Perícias"],["inventory","Inventário"],["dice","Dados"],["notes","Anotações"]];
-   return `<div class="zone-hud"><div class="zone-stage"><button class="zone-actor" data-zone="art" aria-label="Arte do personagem">${media(c,true)}</button><button class="zone-actor threat" data-zone="target" aria-label="Selecionar ameaça">${target?media(typeof hydrateEnemyMedia==="function"?hydrateEnemyMedia(target):target,false):""}<strong>${esc(target?.name||"Sem ameaça")}</strong></button></div>
+   return `<div class="zone-hud"><div class="zone-stage"><button class="zone-actor" data-zone="art" aria-label="Arte do personagem">${media(ally?{...(typeof getLiveCharacter==="function"?getLiveCharacter(ally.sheetId||ally.characterId):{}),...ally}:c,true)}</button><button class="zone-actor threat" data-zone="target" aria-label="Selecionar ameaça">${target?media(typeof hydrateEnemyMedia==="function"?hydrateEnemyMedia(target):target,false):""}<strong>${esc(target?.name||"Sem ameaça")}</strong></button></div>
    ${wheel?`<nav class="zone-wheel" aria-label="Ficha">${menu.map(([key,label],i)=>`<button style="--i:${i}" ${i?'data-v3="'+key+'"':'disabled title="Em revisão"'}>${label}</button>`).join("")}<button class="hub" data-zone="wheel" aria-label="Fechar ficha">×</button></nav>`:""}
    <div class="zone-status"><button data-zone="allies" aria-label="Alternar aliado">↻ ${esc(ally?.name||c.name)}</button><button data-v3="pv" ${ally?"disabled":""} class="${(ally?other?.pvTemp:temporary)?"temp":(ally?other?.wounded:wounded)?"hurt":"healthy"}">PV ${esc(hp)}</button><b>PA ${esc(ally?other?.paAtual??"—":status.paAtual??0)}</b><button data-v3="pm" ${ally?"disabled":""}>PM ${esc(ally?other?.pmAtual??"—":status.pmAtual??0)}</button><b>DEF ${esc(ally?other?.defense??"—":c.defense?.total??0)}</b></div>
    <div class="zone-actions"><button data-zone="wheel">Ficha</button><div class="zone-cards">${rituals?ritualButtons:attackButtons}</div><button ${rituals?"data-v3-create-ritual":"data-v3-create-attack"} aria-label="Criar ${rituals?"ritual":"ataque"}">＋</button>${rituals?'<button data-v3-learn-ritual>Aprender palavras</button>':""}<button data-zone="mode">${rituals?"Ataques":"Rituais"}</button><button data-zone="range">Alcance: ${names[zone(c)]}</button><button data-pass-turn>Passar rodada</button></div></div>`;
  }
- function media(c,own){const m=c?.combatMedia||{},src=(own&&m.back)||m.idle||c?.photo||c?.image;if(!src)return '<span class="zone-placeholder">'+esc(c?.name||"Personagem")+'</span>';return /\.(mp4|webm)(?:$|[?#])/i.test(src)?`<video src="${esc(src)}" autoplay muted loop playsinline></video>`:`<img src="${esc(src)}" alt="">`;}
+ function media(c,own){if(own)c=window.ECO_ONLINE_TABLE?.artFor?.(c)||c;const m=c?.combatMedia||{},src=(own&&m.back)||m.idle||c?.photo||c?.image;if(!src)return '<span class="zone-placeholder">'+esc(c?.name||"Personagem")+'</span>';return (/^data:video\//i.test(src)||/\.(mp4|webm)(?:$|[?#])/i.test(src))?`<video src="${esc(src)}" autoplay muted loop playsinline></video>`:`<img src="${esc(src)}" alt="">`;}
  function range(){
    const c=currentTableCharacter,origin=zone(c);
    openTablePanel("ALCANCE","Posição na cena",names.map((name,i)=>{const cost=Math.abs(i-origin), occupants=allies().filter(p=>{const v=currentTableCampaign.combat?.playerVitals?.[p.characterId]||p.onlineVitals||((typeof getLiveCharacter==="function")&&getLiveCharacter(p.characterId));return v && zone(v)===i}).map(p=>esc(p.name)).join(", ");return `<button class="table-panel-card" data-zone-to="${i}" ${!cost||cost>Number(c.status.paAtual)?"disabled":""}>${name} · ${cost?cost+" PA":"Atual"}${occupants?" · "+occupants:""}</button>`}).join(""));
@@ -32,7 +32,7 @@
    if(wheel&&e.target.closest(".zone-wheel [data-v3]")){wheel=false;requestAnimationFrame(redraw)}
    const b=e.target.closest("[data-zone]");if(!b)return;
    switch(b.dataset.zone){
-     case "art":window.ECO_SHEET_V3.openArtManager(currentTableCharacter);return;
+     case "art":if(allyId)return;window.ECO_SHEET_V3.openArtManager(currentTableCharacter);return;
      case "range":range();return;
      case "mode":rituals=!rituals;break;
      case "wheel":wheel=!wheel;break;
