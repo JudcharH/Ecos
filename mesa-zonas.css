@@ -51,7 +51,9 @@ body:has(.zone-hud) #cinematicFormation{display:none!important}
 /* Combat camera: the near silhouette can extend behind, never above, the HUD. */
 .zone-stage{inset:9% 5% 0 2%;align-items:end}
 .zone-stage .zone-actor{width:48%;height:98%}
-.zone-stage .zone-actor.threat{width:32%;height:76%;margin-bottom:7vh}
+.zone-stage .zone-actor.threat{width:32%;height:76%;margin-right:10vw;margin-bottom:max(6.35rem,10vh)}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=enemy] .cinematic-players,
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=player] .cinematic-enemies{right:13%!important;left:auto!important}
 body.cinematic-master[data-scene-mode=combat] #cinematicFormation:is([data-view=enemy],[data-view=player]) :is(.cinematic-players,.cinematic-enemies){bottom:6%;height:76%;width:32%!important}
 body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=enemy] .cinematic-enemies,body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=player] .cinematic-players{bottom:0;height:98%;width:48%!important}
 .zone-status.zone-status,body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){z-index:9;background:transparent;border:0;box-shadow:none;grid-template-columns:2rem minmax(6rem,10vw) minmax(6rem,10vw)}
