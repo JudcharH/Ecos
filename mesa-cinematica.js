@@ -117,7 +117,8 @@ function decorateTokens(){
         const latestRoll=latestEntityRoll(found.entity,found.type),vitalSignature=found.type==="player"?`${Number(model.status?.pvAtual)||0}:${Number(model.status?.pvMax)||0}:${Number(model.status?.pvTemp??model.body?.temporaryPV)||0}:${wounded}`:"",sourceSignature=`${source}:${portrait}:${displayMedia.scale}:${displayMedia.offsetX||0}:${displayMedia.offsetY||0}:${Boolean(displayMedia.flip)}:${latestRoll?.id||""}:${latestRoll?.total??""}:${vitalSignature}`;
         if(slot.dataset.cinematicSource!==sourceSignature||slot.dataset.cinematicEntity!==String(model.id||model.enemyId||model.npcId||found.entity.characterId||"")){
             const temporary=found.type==="player"?Math.max(0,Number(model.status?.pvTemp)||0,Number(model.body?.temporaryPV)||0):0,currentPV=found.type==="player"?Math.max(0,Number(model.status?.pvAtual??model.pv)||0):0,maximumPV=found.type==="player"?Math.max(1,Number(model.status?.pvMax)||currentPV||1):1,vital=found.type==="player"?`<span class="cinematic-player-vital ${temporary>0?"temporary":wounded?"wounded":""}"><i style="--pv-ratio:${Math.max(0,Math.min(1,currentPV/maximumPV))}"></i><b>${temporary>0?`TEMP ${temporary}`:`${currentPV}/${maximumPV}`}</b></span>`:"";
-            slot.innerHTML=`<button type="button" class="cinematic-token" data-token-side="${found.type}" aria-label="${esc(model.name||"Entidade")}">${entityResultHtml(found.entity,found.type)}${mediaNode(source,model.name,displayMedia,portrait)}<span class="cinematic-token-name">${esc(model.name||"Sem nome")}</span>${vital}</button>`;
+            const template=document.createElement("template");template.innerHTML=`<button type="button" class="cinematic-token" data-token-side="${found.type}" aria-label="${esc(model.name||"Entidade")}">${entityResultHtml(found.entity,found.type)}${mediaNode(source,model.name,displayMedia,portrait)}<span class="cinematic-token-name">${esc(model.name||"Sem nome")}</span>${vital}</button>`;
+            if(slot.firstElementChild)syncStageNode(slot.firstElementChild,template.content.firstElementChild);else slot.append(template.content);
             slot.dataset.cinematicSource=sourceSignature;slot.dataset.cinematicEntity=String(model.id||model.enemyId||model.npcId||found.entity.characterId||"");
         }
         slot.classList.add("occupied");
@@ -165,6 +166,7 @@ function focusMasterStage(){
    if(cmd){masterWheel=false;focusMasterStage();if(cmd==="back")document.getElementById("leaveTable")?.click();else handleMenuAction(cmd);return}
    const action=e.target.closest("button")?.dataset.camera;if(!action)return;
    if(action==="wheel"){masterWheel=!masterWheel;focusMasterStage();return}
+   if(action==="defense"){openTablePanel("DEFESA","Defesa na cena",'<div class="table-panel-card">'+esc(e.target.closest("button").textContent)+'</div>');return}
    if(action==="hp"){editThreatHP(masterControlledEnemy());return}
    if(action==="flip")masterCamera.side=masterCamera.side==="enemy"?"player":"enemy";
    else if(masterCamera.side==="player")masterCamera.player++;
@@ -174,7 +176,7 @@ function focusMasterStage(){
  const m=viewed||(masterCamera.side==="enemy"?creatures[masterPreviewIndex]:null),s=m?.status||{},v=m?.onlineVitals||{};
  const human=m?.isHuman||/human/i.test([m?.type,m?.category,m?.kind].join(" "));
  const temp=Number(s.pvTemp??v.pvTemp)||0,hp=temp?"TEMP "+temp:(s.pvAtual??m?.pvAtual??m?.pv??"—");
- nav.innerHTML='<button data-camera="cycle">↻ '+esc(m?.name||(masterCamera.side==="enemy"?"Ameaça":"Jogador"))+'</button><b>PV '+esc(hp)+'</b><b>PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+((human||masterCamera.side==="player")?'<b>PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button data-camera="flip">Inverter lado</button>';
+ nav.innerHTML='<button data-camera="cycle" aria-label="Alternar visão">↻</button><b class="read-pv">PV '+esc(hp)+'</b><b class="read-pa">PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+((human||masterCamera.side==="player")?'<b class="read-pm">PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button class="shield" data-camera="defense">♢ DEF '+esc(v.defense??m?.defense?.total??m?.defense??"—")+'</button><button data-camera="flip">Inverter lado</button>';
  if(masterCamera.side==="enemy"&&m){const cell=nav.querySelector("b"),stack=document.createElement("div");stack.className="master-hp-stack";stack.innerHTML='<button data-camera="hp">PV '+esc(m.lifeMode==="body"?bodyDamageParts(m,"enemy").reduce((n,p)=>n+p.current,0):hp)+'</button><i data-eco-anchor hidden></i>';cell.replaceWith(stack);window.ECO_THREAT_AI?.mount(stack,m,focusMasterStage);}
  nav.insertAdjacentHTML("beforeend",'<button data-camera="wheel">Menu</button>'+(masterWheel?masterWheelHtml():""));
 }
@@ -569,6 +571,25 @@ function redirectLegacyEnemySheet(enemy,position){
     const enemies=currentTableCampaign?.enemies||[],index=enemies.findIndex(item=>String(item.enemyId||item.id)===String(enemy.enemyId||enemy.id));if(index>=0)masterPreviewIndex=index;masterControlledEnemyId=enemy.enemyId||enemy.id;cinematicSelection=null;
     renderHud();
 }
+// Patch stage contents in place: detached video elements restart even with identical URLs.
+function syncStageNode(old,next){
+ if(old.isEqualNode(next))return;
+ if(old.nodeType!==next.nodeType||old.nodeName!==next.nodeName){old.replaceWith(next);return}
+ if(old.nodeType!==1){old.nodeValue=next.nodeValue;return}
+ for(const attr of [...old.attributes])if(!next.hasAttribute(attr.name))old.removeAttribute(attr.name);
+ for(const attr of next.attributes)if(old.getAttribute(attr.name)!==attr.value)old.setAttribute(attr.name,attr.value);
+ const before=[...old.childNodes],after=[...next.childNodes];
+ after.forEach((node,i)=>before[i]?syncStageNode(before[i],node):old.append(node));
+ before.slice(after.length).forEach(node=>node.remove());
+}
+function stableStageMarkup(root,html){
+ const template=document.createElement("template");template.innerHTML=html;
+ const stage=root.querySelector(".zone-stage"),next=template.content.querySelector(".zone-stage");
+ if(!stage||!next){root.innerHTML=html;return}
+ syncStageNode(stage,next);for(const child of [...stage.parentElement.children])if(child!==stage)child.remove();
+ stage.after(...[...next.parentElement.children].filter(n=>n!==next));
+}
+let masterRitualDock=false;
 function renderHud(){
     const root=document.getElementById("cinematicHud");if(!root||!currentTableCampaign)return;
     root.className="cinematic-hud";
@@ -583,7 +604,7 @@ function renderHud(){
         root.querySelector("[data-master-reset]").onclick=()=>{cinematicSelection=null;renderHud();};
     }
     else if(sceneMode()!=="combat"){root.classList.add("hud-layout-master","hud-layout-narrative");root.innerHTML=narrativeHud()}
-    else if(currentTableRole==="player"){root.classList.add("hud-layout-player");root.innerHTML=playerHud(currentTableCharacter||{})}
+    else if(currentTableRole==="player"){root.classList.add("hud-layout-player");stableStageMarkup(root,playerHud(currentTableCharacter||{}))}
     else if(currentTableRole!=="master"&&cinematicSelection?.type==="enemy"){const enemy=liveEnemyFromSelection();if(enemy)cinematicSelection.entity=enemy;root.classList.add("hud-layout-enemy");root.innerHTML=enemyHud(enemy||cinematicSelection.entity)}
     else if(cinematicSelection?.type==="player"){
         root.classList.add("hud-layout-player");
@@ -596,7 +617,15 @@ function renderHud(){
             return;
         }
     }
-    else{root.classList.add("hud-layout-master");root.innerHTML=masterHud();window.ECO_THREAT_AI?.mount(root,masterControlledEnemy(),renderHud)}
+    else{root.classList.add("hud-layout-master");root.innerHTML=masterHud();
+        const dock=root.querySelector(".master-scene-dock"),attacks=dock.querySelector(".v3-dock-attacks"),controls=dock.querySelector(".v3-dock-turn");
+        if(masterRitualDock)attacks.innerHTML='<button data-enemy-panel="rituals">✧ Abrir grimório</button>';
+        controls.querySelector('[data-enemy-panel="rituals"]').outerHTML='<button data-master-mode>⇄ '+(masterRitualDock?'Ataques':'Rituais')+'</button>';
+        controls.querySelector("[data-master-mode]").onclick=()=>{masterRitualDock=!masterRitualDock;renderHud()};
+        const range=controls.querySelector('[data-enemy-panel="move"]');range.removeAttribute("data-enemy-panel");
+        const zones=["Perto","Central","Longo","Distante"];const enemy=masterControlledEnemy();range.textContent="Alcance: "+zones[enemy?.combatZone??0];
+        range.onclick=()=>{if(!enemy)return;const origin=enemy.combatZone??0,pa=Number(enemy.status?.paAtual??enemy.paAtual??enemy.pa??0);openTablePanel("ALCANCE",enemy.name,zones.map((z,i)=>'<button class="table-panel-card" data-threat-zone="'+i+'" '+(i===origin||Math.abs(i-origin)>pa?'disabled':'')+'>'+z+' · '+Math.abs(i-origin)+' PA</button>').join(""));document.querySelectorAll("[data-threat-zone]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset.threatZone);enemy.combatZone=i;enemy.status||={};enemy.status.paAtual=pa-Math.abs(i-origin);saveTableCampaign();closeCurrentPanel();renderHud();focusMasterStage()})};
+        window.ECO_THREAT_AI?.mount(root,masterControlledEnemy(),renderHud)}
     if(sceneMode()==="combat"&&(currentTableRole==="player"||cinematicSelection?.type==="enemy")){
         const actions=root.querySelector(".hud-actions");
         if(actions&&!actions.querySelector("[data-pass-turn]")){const button=document.createElement("button");button.type="button";button.dataset.passTurn="";button.textContent="Passar turno";actions.appendChild(button)}

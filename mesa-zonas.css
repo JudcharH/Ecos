@@ -1,4 +1,17 @@
 #zoneMasterCamera{display:none}
+.zone-status.zone-status,body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){
+ display:grid;grid-template-columns:auto auto auto;grid-template-areas:"swap pm def" "swap hp hp" ". pa extra" ". eco menu";top:auto;right:auto;bottom:1rem;left:1rem;align-items:center;gap:.18rem .32rem;width:max-content;background:linear-gradient(135deg,#15101eef,#20182bed);border:1px solid #655275;border-radius:.55rem;padding:.4rem
+}
+:is(.zone-status,#zoneMasterCamera) :is([data-camera=cycle],[data-zone=allies]){grid-area:swap;font-size:1rem;padding:.28rem}
+:is(.zone-status,#zoneMasterCamera) :is([data-v3=pv],.master-hp-stack,.read-pv){grid-area:hp;text-align:center;min-width:8rem}
+:is(.zone-status,#zoneMasterCamera) :is([data-v3=pm],.read-pm){grid-area:pm;color:#9edaff}
+:is(.zone-status,#zoneMasterCamera) .shield{grid-area:def;color:#c5cce7}
+.zone-status b,#zoneMasterCamera .read-pa{grid-area:pa}
+#zoneMasterCamera [data-camera=flip]{grid-area:extra}
+#zoneMasterCamera [data-camera=wheel]{grid-area:menu}
+.zone-actions.zone-actions,.master-scene-dock.master-scene-dock{border:1px solid #796186;border-top:2px solid #aa85bf;background:linear-gradient(165deg,#322638f5,#111017f7 70%);box-shadow:0 4px 18px #0009,inset 0 0 0 2px #191420;border-radius:.45rem;padding:.45rem}
+.zone-actions button:hover,.master-scene-dock button:hover{border-color:#c59cdc;color:#f7e8ff}
+@media(max-width:900px){.zone-status.zone-status,body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){bottom:7.8rem;left:.4rem}}
 .cinematic-master[data-scene-mode=combat] #cinematicHud:has(.master-sheet){bottom:0;min-height:0;padding:0!important;background:transparent;border:0}
 .cinematic-master[data-scene-mode=combat] .master-sheet,.cinematic-master[data-scene-mode=combat] .master-scene-dock .eco-intelligence-button{display:none!important}
 .cinematic-master[data-scene-mode=combat] .master-scene-dock{display:flex;min-height:0}
