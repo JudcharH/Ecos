@@ -49,6 +49,20 @@ body:has(.zone-hud) #cinematicFormation{display:none!important}
 @media(max-width:700px){.zone-stage{bottom:29%;inset-inline:1%}.zone-actor{width:44%}.zone-actions{flex-wrap:wrap;justify-content:center}.zone-status{bottom:7.3rem;gap:.1rem}.zone-status>*{font-size:.8rem!important}}
 
 /* Combat camera: the near silhouette can extend behind, never above, the HUD. */
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view]{inset:9% 2% 0}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view] .zone-focus .cinematic-entity-media{
+ inset:0!important;width:100%!important;height:100%!important;max-width:100%!important;
+ object-fit:contain!important;object-position:center bottom!important;scale:none;transform:scaleX(var(--media-flip,1));transform-origin:center
+}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=enemy] .zone-focus .cinematic-entity-media{transform:scaleX(calc(-1 * var(--media-flip,1)))}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view] .zone-focus::before{display:none}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view] .cinematic-player-vital{width:6rem;max-width:80%;left:50%;right:auto;transform:translateX(-50%);bottom:-1.3rem}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=enemy] .cinematic-players,
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=player] .cinematic-enemies{bottom:max(7.6rem,13vh)!important;height:min(74%,calc(100% - 7.6rem))!important}
+body.cinematic-master #cinematicHud .combat-tray .v3-dock-turn button{width:auto;height:auto;min-height:2.25rem;font:600 .875rem/1.15 system-ui;display:inline-flex;align-items:center;gap:.2rem}
+body.cinematic-master #cinematicHud .combat-tray .v3-dock-turn button span{font:inherit}
+.zone-stage .zone-actor.threat strong{bottom:-.65rem}
+.zone-status.zone-status [data-v3=pv]{box-shadow:0 2px 9px #0006}
 .zone-stage{inset:9% 5% 0 2%;align-items:end}
 .zone-stage .zone-actor{width:48%;height:98%}
 .zone-stage .zone-actor.threat{width:32%;height:76%;margin-right:10vw;margin-bottom:max(6.35rem,10vh)}
