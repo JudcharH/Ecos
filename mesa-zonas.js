@@ -7,7 +7,7 @@
  let rituals=false,wheel=false,targetId="",allyId="";
  const enabled=()=>typeof currentTableRole!=="undefined"&&currentTableRole==="player"&&(currentTableCampaign?.sceneMode||"combat")==="combat";
  const redraw=()=>document.dispatchEvent(new CustomEvent("eco:v3-render"));
- const enemies=()=> (currentTableCampaign.enemies||[]).filter(e=>Number(e.position)>0);
+ const enemies=()=> (currentTableCampaign.enemies||[]);
  const eid=e=>String(e?.enemyId||e?.id||"");
  const allies=()=> (currentTableCampaign.players||[]).filter(p=>p.characterId!==currentTableCharacter?.id&&p.name!==undefined);
  function hud(c,{attackButtons,ritualButtons,pvLabel,temporary,wounded}){
@@ -21,6 +21,11 @@
    <div class="zone-actions combat-tray"><button ${rituals?"data-v3-create-ritual":"data-v3-create-attack"} aria-label="Criar ${rituals?"ritual":"ataque"}">＋</button><div class="zone-cards">${rituals?ritualButtons:attackButtons}${'<i aria-hidden="true"></i>'.repeat(Math.max(0,4-(rituals?(c.ecoV3?.rituals||[]):(c.attacks||[]).filter(a=>!a.isHealing)).length))}</div>${rituals?'<button data-v3-learn-ritual title="Aprender palavras">Aprender</button>':'<button data-v3="attacks" '+((c.attacks||[]).some(a=>a.isHealing)?'':'disabled')+'>Cura</button>'}<button data-zone="mode">${rituals?"Ataques":"Rituais"}</button><button data-zone="range">Alcance: ${names[zone(c)]}</button><button data-pass-turn>Passar rodada</button></div></div>`;
  }
  function media(c,own){if(own)c=window.ECO_ONLINE_TABLE?.artFor?.(c)||c;const m=c?.combatMedia||{},src=(own&&m.back)||m.idle||c?.photo||c?.image;if(!src)return '<span class="zone-placeholder">'+esc(c?.name||"Personagem")+'</span>';return (/^data:video\//i.test(src)||/\.(mp4|webm)(?:$|[?#])/i.test(src))?`<video src="${esc(src)}" autoplay muted loop playsinline></video>`:`<img src="${esc(src)}" alt="">`;}
+ function rangePopup(anchor,model,save){
+   document.getElementById("eco-range-popup")?.remove();const menu=document.createElement("div");menu.id="eco-range-popup";menu.popover="auto";menu.setAttribute("aria-label","Escolher alcance");
+   names.forEach((name,i)=>{const button=document.createElement("button"),cost=Math.abs(i-zone(model)),pa=Number(model.status?.paAtual??model.paAtual??0);button.textContent=name+" · "+(cost?cost+" PA":"Atual");button.disabled=!cost||cost>pa;button.onclick=()=>{const d=Math.abs(i-zone(model)),available=Number(model.status?.paAtual??model.paAtual??0);if(!d||d>available)return;menu.hidePopover();model.combatZone=i;model.status||={};model.status.paAtual=available-d;save()};menu.append(button)});
+   document.body.append(menu);menu.addEventListener("toggle",ev=>{if(ev.newState==="closed")menu.remove()});menu.showPopover();const r=anchor.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(innerWidth-menu.offsetWidth-4,r.right-menu.offsetWidth))+"px";menu.style.top=Math.max(4,r.top-menu.offsetHeight-6)+"px";menu.querySelector("button:not(:disabled)")?.focus();
+ }
  function range(){
    const c=currentTableCharacter,origin=zone(c);
    openTablePanel("ALCANCE","Posição na cena",names.map((name,i)=>{const cost=Math.abs(i-origin), occupants=allies().filter(p=>{const v=currentTableCampaign.combat?.playerVitals?.[p.characterId]||p.onlineVitals||((typeof getLiveCharacter==="function")&&getLiveCharacter(p.characterId));return v && zone(v)===i}).map(p=>esc(p.name)).join(", ");return `<button class="table-panel-card" data-zone-to="${i}" ${!cost||cost>Number(c.status.paAtual)?"disabled":""}>${name} · ${cost?cost+" PA":"Atual"}${occupants?" · "+occupants:""}</button>`}).join(""));
@@ -33,12 +38,12 @@
    const b=e.target.closest("[data-zone]");if(!b)return;
    switch(b.dataset.zone){
      case "art":if(!allyId)window.ECO_SHEET_V3.openArtManager(currentTableCharacter);return;
-     case "range":range();return;
+     case "range":rangePopup(b,currentTableCharacter,()=>window.ECO_SHEET_V3.persist(currentTableCharacter));return;
      case "mode":rituals=!rituals;break;
      case "wheel":wheel=!wheel;break;
      case "allies":{const ids=["",...allies().map(v=>v.characterId)];allyId=ids[(ids.indexOf(allyId)+1)%ids.length];break}
      case "target":{const list=enemies(),i=list.findIndex(v=>eid(v)===targetId),t=list[i];if(!t)return;if(pendingAttackApplication){applyPendingAttackToTarget("enemy",t);return}if(pendingDamageApplication){applyPendingDamageToTarget("enemy",t);return}targetId=eid(list[(i+1)%list.length]);break}
    }redraw();
  });
- window.ECO_ZONES={hud,zone,enabled,get targetId(){return targetId}};
+ window.ECO_ZONES={hud,zone,enabled,rangePopup,get targetId(){return targetId}};
 })();

@@ -4387,6 +4387,7 @@ function openPositionSelector(
     type,
     entity
 ){
+    if(type==="enemy"){placeEntityAtPosition(type,entity,0);return}
 
     if(!positionModal){
 
@@ -4527,20 +4528,14 @@ function notifyCinematicUpdate(type){
 function placeEntityAtPosition(type,entity,position){
     if(type==="enemy"){
         if(!Array.isArray(currentTableCampaign.enemies))currentTableCampaign.enemies=[];
-        const size=Math.max(1,Number(entity.size)||1),occupied=[];
-        for(let i=0;i<size;i++)occupied.push(position-i);
-        if(occupied.some(p=>p<1||p>6)){alert("Esta criatura precisa de "+size+" posições consecutivas.");return;}
         const entityId=entity.enemyId||entity.id;
         const existing=currentTableCampaign.enemies.find(
             item=>String(item.enemyId||item.id)===String(entityId)
         );
-        const collision=currentTableCampaign.enemies.some(item=>{
-            if(existing&&String(item.enemyId||item.id)===String(entityId))return false;
-            const anchor=Number(item.position),itemSize=Math.max(1,Number(item.size)||1),slots=[];
-            for(let i=0;i<itemSize;i++)slots.push(anchor-i);
-            return slots.some(p=>occupied.includes(p));
-        });
-        if(collision){alert("Não há espaço livre suficiente nessas posições.");return;}
+        const taken=new Set(currentTableCampaign.enemies.filter(e=>e!==existing).map(e=>Number(e.position)));
+        position=Number(position)||Number(existing?.position)||1;
+        while(taken.has(position))position++;
+        const occupied=[position];
         if(existing){
             const previousPosition=Number(existing.position)||0,moved=previousPosition!==Number(position);
             existing.position=position;

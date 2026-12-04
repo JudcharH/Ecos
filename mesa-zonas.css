@@ -1,4 +1,12 @@
 #zoneMasterCamera{display:none}
+#eco-range-popup{position:fixed;inset:auto;margin:0;padding:.35rem;display:none;min-width:10rem;border:1px solid #86659c;border-radius:.55rem;background:#191421;color:#fff;box-shadow:0 .4rem 1.6rem #0008}
+#eco-range-popup:popover-open{display:grid;gap:.2rem}
+#eco-range-popup button,.combat-tray.combat-tray button{background:linear-gradient(155deg,#332739,#15111d);color:#f9f4ff;border:1px solid #63536e;border-radius:.42rem;font:600 .875rem/1.2 system-ui}
+#eco-range-popup button{padding:.45rem;text-align:left}#eco-range-popup button:disabled{opacity:.5}
+.combat-tray.combat-tray>button:first-child{width:2rem;height:2rem;background:#35243e;color:#e1bbff;border:1px dashed #ad86bf;font-size:1.2rem}
+#zoneMasterCamera :is(.read-pv,.read-pm,.read-pa),.zone-status.zone-status b{padding:.45rem .65rem;border-radius:.45rem;border:1px solid #716080;background:#211b2bec;color:#f8f4ff}
+#zoneMasterCamera .read-pv,#zoneMasterCamera [data-camera=hp]{background:#204b3e;color:white}
+#zoneMasterCamera .read-pm{background:#234c66;color:#daf4ff}
 .zone-status.zone-status,body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){
  display:grid;grid-template-columns:auto auto auto;grid-template-areas:"swap pm def" "swap hp hp" ". pa extra" ". eco menu";top:auto;right:auto;bottom:1rem;left:1rem;align-items:center;gap:.18rem .32rem;width:max-content;background:linear-gradient(135deg,#15101eef,#20182bed);border:1px solid #655275;border-radius:.55rem;padding:.4rem
 }
@@ -65,9 +73,9 @@ body.cinematic-master #cinematicHud .combat-tray .v3-dock-turn button span{font:
 .zone-status.zone-status [data-v3=pv]{box-shadow:0 2px 9px #0006}
 .zone-stage{inset:9% 5% 0 2%;align-items:end}
 .zone-stage .zone-actor{width:48%;height:98%}
-.zone-stage .zone-actor.threat{width:32%;height:76%;margin-right:10vw;margin-bottom:max(6.35rem,10vh)}
+.zone-stage .zone-actor.threat{width:32%;height:76%;margin-right:7vw;margin-bottom:max(6.35rem,10vh)}
 body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=enemy] .cinematic-players,
-body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=player] .cinematic-enemies{right:13%!important;left:auto!important}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=player] .cinematic-enemies{right:10%!important;left:auto!important}
 body.cinematic-master[data-scene-mode=combat] #cinematicFormation:is([data-view=enemy],[data-view=player]) :is(.cinematic-players,.cinematic-enemies){bottom:6%;height:76%;width:32%!important}
 body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=enemy] .cinematic-enemies,body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=player] .cinematic-players{bottom:0;height:98%;width:48%!important}
 .zone-status.zone-status,body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){z-index:9;background:transparent;border:0;box-shadow:none;grid-template-columns:2rem minmax(6rem,10vw) minmax(6rem,10vw)}

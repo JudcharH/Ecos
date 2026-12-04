@@ -52,7 +52,7 @@ function setSceneMode(mode){if(currentTableRole!=="master"||!["combat","dialogue
 function entityForSlot(slot){
     const position=Number(slot.dataset.position),type=slot.dataset.cinematicType;
     const list=type==="player"?currentTableCampaign?.players:currentTableCampaign?.enemies;
-    const entity=(list||[]).find(item=>Number(item.position)===position);
+    const entity=slot.dataset.actorKey?(list||[]).find(item=>String(item.characterId||item.enemyId||item.id)===slot.dataset.actorKey):(list||[]).find(item=>Number(item.position)===position);
     return entity?{entity,type,position}:null;
 }
 function selectMasterPlayer(selection){
@@ -100,6 +100,12 @@ function openCinematicPlayerMovement(characterOrEntry){
     });
 }
 function decorateTokens(){
+    for(const [side,actors,selector] of [["player",currentTableCampaign?.players,".cinematic-players"],["enemy",currentTableCampaign?.enemies,".cinematic-enemies"]]){
+        const container=document.querySelector("#cinematicFormation "+selector);if(!container)continue;
+        const pool=new Map([...container.children].map(el=>[el.dataset.actorKey,el])),keep=new Set();
+        for(const a of actors||[]){const key=String(a.characterId||a.enemyId||a.id||"");if(!key)continue;let el=pool.get(key);if(!el){el=document.createElement("div");el.className="cinematic-slot";el.dataset.cinematicType=side;el.dataset.actorKey=key;container.append(el)}el.dataset.position=String(a.position||0);keep.add(el)}
+        for(const el of [...container.children])if(!keep.has(el))el.remove();
+    }
     document.querySelectorAll(".cinematic-slot").forEach(slot=>{
         slot.classList.remove("occupied","covered","current-turn");
         const found=entityForSlot(slot);
@@ -126,7 +132,7 @@ function decorateTokens(){
         slot.style.setProperty("--entity-size",enemySize);
         slot.onclick=event=>{event.preventDefault();event.stopPropagation();const current=entityForSlot(slot);if(!current)return;const playArea=document.querySelector(".table-play-area");if(pendingEnemyAbilityTarget){resolveEnemyAbilityTargetRouter(current.type,current.entity);return}if(playArea?.classList.contains("selecting-damage-target")&&pendingDamageApplication){applyPendingDamageToTarget(current.type,current.entity);return}if(playArea?.classList.contains("selecting-attack-target")&&pendingAttackApplication){applyPendingAttackToTarget(current.type,current.entity);return}if(pendingDamageApplication){applyPendingDamageToTarget(current.type,current.entity);return}if(pendingAttackApplication){applyPendingAttackToTarget(current.type,current.entity);return}if(currentTableRole==="master"){if(current.type==="enemy"){const enemies=currentTableCampaign?.enemies||[],index=enemies.findIndex(enemy=>String(enemy.enemyId||enemy.id)===String(current.entity.enemyId||current.entity.id));if(index>=0)masterPreviewIndex=index;masterControlledEnemyId=current.entity.enemyId||current.entity.id;cinematicSelection=null;renderHud()}else if(current.type==="player"){selectMasterPlayer(current)}return}};
     });
-    (currentTableCampaign?.enemies||[]).forEach(enemy=>{const anchor=Number(enemy.position),size=Math.max(1,Number(enemy.size)||1);for(let offset=1;offset<size;offset++)document.querySelector(`.cinematic-slot[data-cinematic-type="enemy"][data-position="${anchor-offset}"]`)?.classList.add("covered")});
+    // Combatants occupy individual scene entries regardless of size.
 }
 const masterCamera={player:0,side:"enemy"};
 let masterWheel=false;
@@ -148,7 +154,7 @@ function editThreatHP(enemy){
 document.addEventListener("contextmenu",e=>{if(currentTableRole!=="master"||sceneMode()!=="combat"||!e.target.closest(".table-play-area")||e.target.closest("input,textarea,select"))return;e.preventDefault();e.stopImmediatePropagation();masterWheel=!masterWheel;focusMasterStage()},true);
 function focusMasterStage(){
  const formation=document.getElementById("cinematicFormation");if(!formation)return;
- formation.dataset.view=masterCamera.side;
+ formation.dataset.view="player";
  const creatures=currentTableCampaign?.enemies||[];
  let viewed=null;
  for(const side of ["player","enemy"]){
@@ -634,8 +640,21 @@ function renderHud(){
         controls.querySelector("[data-master-mode]").onclick=()=>{masterRitualDock=!masterRitualDock;renderHud()};
         const range=controls.querySelector('[data-enemy-panel="move"]');range.removeAttribute("data-enemy-panel");
         const zones=["Perto","Central","Longo","Distante"];const enemy=masterControlledEnemy();range.textContent="Alcance: "+zones[enemy?.combatZone??0];
-        range.onclick=()=>{if(!enemy)return;const origin=enemy.combatZone??0,pa=Number(enemy.status?.paAtual??enemy.paAtual??enemy.pa??0);openTablePanel("ALCANCE",enemy.name,zones.map((z,i)=>'<button class="table-panel-card" data-threat-zone="'+i+'" '+(i===origin||Math.abs(i-origin)>pa?'disabled':'')+'>'+z+' · '+Math.abs(i-origin)+' PA</button>').join(""));document.querySelectorAll("[data-threat-zone]").forEach(b=>b.onclick=()=>{const i=Number(b.dataset.threatZone);enemy.combatZone=i;enemy.status||={};enemy.status.paAtual=pa-Math.abs(i-origin);saveTableCampaign();closeCurrentPanel();renderHud();focusMasterStage()})};
+        range.onclick=()=>{if(enemy)window.ECO_ZONES.rangePopup(range,enemy,()=>{saveTableCampaign();renderHud();focusMasterStage()})};
         window.ECO_THREAT_AI?.mount(root,masterControlledEnemy(),renderHud)}
+    if(currentTableRole==="master"&&masterCamera.side==="player"&&root.querySelector(".master-scene-dock")){
+        const slots=[...document.querySelectorAll('#cinematicFormation .cinematic-slot[data-cinematic-type="player"]')],slot=slots[masterCamera.player%slots.length],entry=slot&&entityForSlot(slot)?.entity;
+        const local=entry&&liveCharacter(entry.characterId),remote=entry&&!local&&window.ECO_ONLINE_TABLE?.getSheet?.(entry.characterId),actor=local||(remote?{...remote,id:entry.characterId,__ecoRemote:true}:null);
+        const dock=root.querySelector(".master-scene-dock");dock.replaceChildren();
+        if(actor){const template=document.createElement("template");template.innerHTML=window.ECO_SHEET_V3.playerHud(actor,true);
+            const old=template.content.querySelector(".v3-scene-dock");if(old){const saved=actor.ecoV3?.dockMode==="rituals";
+            const buttons=old.querySelector(".v3-dock-attacks");buttons.classList.add("zone-cards");while(buttons.children.length<4)buttons.append(document.createElement("i"));
+            dock.append(old.querySelector(".v3-dock-add"),buttons);
+            dock.insertAdjacentHTML("beforeend",saved?'<button data-v3-learn-ritual>Aprender</button>':'<button data-v3="attacks">Cura</button>');
+            dock.append(old.querySelector("[data-v3-toggle-dock]"));const b=document.createElement("button");b.textContent="Alcance: "+["Perto","Central","Longo","Distante"][actor.combatZone||0];b.onclick=()=>window.ECO_ZONES.rangePopup(b,actor,()=>{window.ECO_SHEET_V3.persist(actor);renderHud()});dock.append(b,old.querySelector("[data-pass-turn]"));
+            dock.addEventListener("click",()=>{currentTableCharacter=actor},true);window.ECO_SHEET_V3.bindHud(dock,actor,true);}
+        }else dock.textContent="Nenhuma ficha de jogador disponível";
+    }
     if(sceneMode()==="combat"&&(currentTableRole==="player"||cinematicSelection?.type==="enemy")){
         const actions=root.querySelector(".hud-actions");
         if(actions&&!actions.querySelector("[data-pass-turn]")){const button=document.createElement("button");button.type="button";button.dataset.passTurn="";button.textContent="Passar turno";actions.appendChild(button)}
