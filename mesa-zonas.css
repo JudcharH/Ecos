@@ -47,3 +47,25 @@ body:has(.zone-hud) #cinematicFormation{display:none!important}
 .zone-wheel{position:absolute;left:50%;top:43%;width:min(21rem,80vw,52vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #9676b6;background:repeating-conic-gradient(from -30deg,#9271aa 0deg 1deg,#191521ee 1deg 60deg);pointer-events:auto}
 .zone-wheel button{position:absolute;left:calc(50% + 32% * sin(var(--i) * 60deg));top:calc(50% - 32% * cos(var(--i) * 60deg));transform:translate(-50%,-50%);white-space:normal;max-width:34%;font-size:.9rem}.zone-wheel button:disabled{opacity:.55}.zone-wheel .hub{top:50%;left:50%}
 @media(max-width:700px){.zone-stage{bottom:29%;inset-inline:1%}.zone-actor{width:44%}.zone-actions{flex-wrap:wrap;justify-content:center}.zone-status{bottom:7.3rem;gap:.1rem}.zone-status>*{font-size:.8rem!important}}
+
+/* Combat camera: the near silhouette can extend behind, never above, the HUD. */
+.zone-stage{inset:9% 5% 0 2%;align-items:end}
+.zone-stage .zone-actor{width:48%;height:98%}
+.zone-stage .zone-actor.threat{width:32%;height:76%;margin-bottom:7vh}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation:is([data-view=enemy],[data-view=player]) :is(.cinematic-players,.cinematic-enemies){bottom:6%;height:76%;width:32%!important}
+body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=enemy] .cinematic-enemies,body.cinematic-master[data-scene-mode=combat] #cinematicFormation[data-view=player] .cinematic-players{bottom:0;height:98%;width:48%!important}
+.zone-status.zone-status,body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){z-index:9;background:transparent;border:0;box-shadow:none;grid-template-columns:2rem minmax(6rem,10vw) minmax(6rem,10vw)}
+:is(.zone-status,#zoneMasterCamera) :is([data-v3=pv],.master-hp-stack,.read-pv){width:100%;box-sizing:border-box}
+.zone-status .shield,#zoneMasterCamera .shield{justify-self:end}
+.zone-status [data-v3=pm],#zoneMasterCamera .read-pm{justify-self:start}
+.zone-wheel{z-index:12}
+body .zone-actions.combat-tray,body.cinematic-master[data-scene-mode=combat] #cinematicHud .master-scene-dock.combat-tray{position:fixed;inset:auto .65rem .65rem auto;z-index:10;box-sizing:border-box;display:grid;grid-template-columns:2.3rem minmax(0,1fr) repeat(4,max-content);align-items:center;gap:.25rem;width:min(45vw,56rem);max-width:98vw;height:4.8rem;min-height:0;overflow-x:auto;pointer-events:auto}
+.combat-tray .v3-dock-turn{display:contents!important}
+.combat-tray .zone-cards{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - .75rem)/4);gap:.25rem;max-width:none;width:100%;min-width:0;overflow:auto;align-items:center;justify-content:start}
+.combat-tray .zone-cards>*{min-width:0;width:100%;box-sizing:border-box}
+.combat-tray .zone-cards i{height:2.5rem;border:1px dashed #655275;border-radius:.4rem}
+.combat-tray .v3-dock-attack small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.combat-tray .v3-dock-icon{width:100%;max-width:3rem;height:2.4rem}
+.combat-tray :is(button,.v3-dock-turn button){min-width:0!important;padding:.35rem;white-space:normal}
+@media(max-width:1050px){body .zone-actions.combat-tray,body.cinematic-master[data-scene-mode=combat] #cinematicHud .master-scene-dock.combat-tray{width:min(65vw,43rem)}}
+@media(max-width:700px){body .zone-actions.combat-tray,body.cinematic-master[data-scene-mode=combat] #cinematicHud .master-scene-dock.combat-tray{width:calc(100vw - 1rem);right:.5rem;grid-template-columns:1.7rem minmax(5rem,1fr) repeat(4,minmax(2.4rem,max-content));font-size:.75rem}.zone-status.zone-status{bottom:5.6rem}}
