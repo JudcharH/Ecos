@@ -316,18 +316,15 @@ function chooseStrike(index,kind){
         status("Espere seu turno para atacar na mesa online.");return true;
     }
     const targets=(currentTableCampaign.enemies||[]).filter(v=>pos(v.position)&&(String(attack.skill).toLowerCase()!=="luta"||!character.combatZone)&&(!window.ECO_ZONES?.targetId||String(v.enemyId||v.id)===window.ECO_ZONES.targetId));
-    openTablePanel("ATAQUE ONLINE",attack.name||"Ataque",targets.length?`<div class="table-panel-list">${targets.map((v,i)=>`<button type="button" class="table-panel-card" data-online-target="${i}">${escapeTableHTML(v.name)}</button>`).join("")}</div>`:"<p>Nenhuma ameaça está no alcance.</p>");
-    document.querySelectorAll("[data-online-target]").forEach(button=>button.onclick=async()=>{
-        if(button.disabled)return;
-        document.querySelectorAll("[data-online-target]").forEach(item=>item.disabled=true);
-        const target=targets[Number(button.dataset.onlineTarget)];
+    const target=targets[0];if(!target){status("Nenhuma ameaça visível no alcance.");return true}
+    (async()=>{
         try{
             await s.api.setDoc(s.sheetRef,{sheet:JSON.stringify(projectSheet(currentTableCharacter))});
             await s.api.setDoc(s.commandRef,{kind:"strike",key,value:index,target:String(target.enemyId||target.id),nonce:crypto.randomUUID()});
             closeCurrentPanel();
             status("Ataque enviado • aguardando resolução do mestre");
-        }catch(error){status("Não foi possível enviar o ataque.");button.disabled=false;console.error(error?.code);}
-    });
+        }catch(error){status("Não foi possível enviar o ataque.");console.error(error?.code);}
+    })();
     return true;
 }
 function finishStrike(request){
@@ -417,17 +414,7 @@ async function receiveCombat(s){
     }
     if(attack?.target===own&&s.shownAttack!==attack.id){
         s.shownAttack=attack.id;
-        const buttons=[["Guardar",0],["Bloquear",1],["Esquivar",2]];
-        const threat=(currentTableCampaign.enemies||[]).find(v=>String(v.enemyId||v.id)===attack.enemyId);
-        const sheet=projectSheet(currentTableCharacter||{});
-        if(threat)sheet.attacks.forEach((candidate,index)=>{
-            if(!candidate.isHealing&&sheet.status.paAtual>=1+candidate.extraPA&&(!candidate.targetPositions.length||candidate.targetPositions.includes(threat.position))){
-                buttons.push(["Contra-atacar • "+candidate.name,index+3]);
-            }
-        });
-        if(window.ECO_ZONES?.enabled()) buttons.splice(1);
-        openTablePanel("REAÇÃO ONLINE",attack.name||"Ataque",`<div class="table-panel-card"><strong>${escapeTableHTML(attack.attacker||"Ameaça")}</strong><p>Resultado do ataque: ${attack.total}</p></div><div class="attack-reaction-grid">${buttons.map(([label,index])=>`<button type="button" class="attack-reaction-button" data-eco-reaction="${index}" ${index&&integer(currentTableCharacter?.status?.paAtual)<1?"disabled":""}>${escapeTableHTML(label)}</button>`).join("")}</div>`);
-        document.querySelectorAll("[data-eco-reaction]").forEach(button=>button.onclick=()=>{guestCommand("reaction",Number(button.dataset.ecoReaction),attack.id);closeCurrentPanel();});
+        guestCommand("reaction",0,attack.id);
     }
     if(receipt?.target!==own||receipt.acked||s.processing===receipt.id)return;
     s.processing=receipt.id;
@@ -822,5 +809,5 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
+window.ECO_ONLINE_TABLE={resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 })();

@@ -1,4 +1,6 @@
 #zoneMasterCamera{display:none}
+#ecoWideTargets{position:absolute;right:2%;top:8rem;z-index:24;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;max-width:min(90vw,30rem);padding:.55rem;background:#211a2a;color:white;border:1px solid #756180;border-radius:.5rem}
+#ecoWideTargets button{color:inherit;background:#33263d;border:1px solid #756180;border-radius:.4rem;padding:.45rem}
 #eco-range-popup{position:fixed;inset:auto;margin:0;padding:.35rem;display:none;min-width:10rem;border:1px solid #86659c;border-radius:.55rem;background:#191421;color:#fff;box-shadow:0 .4rem 1.6rem #0008}
 #eco-range-popup:popover-open{display:grid;gap:.2rem}
 #eco-range-popup button,.combat-tray.combat-tray button{background:linear-gradient(155deg,#332739,#15111d);color:#f9f4ff;border:1px solid #63536e;border-radius:.42rem;font:600 .875rem/1.2 system-ui}

@@ -1658,8 +1658,7 @@ function openCharacterPanel(){
 
     }
 
-    const character =
-        currentTableCharacter;
+    const character = currentTableCharacter;
 
 
     const attrs =
@@ -9678,6 +9677,18 @@ function bindApplyAttackButtons(){
 =              INICIAR SELEÇÃO DE ATAQUE
 ==========================================================*/
 
+function directCombatRoll(message,kind){
+    if(currentTableCampaign?.sceneMode&&currentTableCampaign.sceneMode!=="combat"||message.isRitual)return false;
+    const enemyActs=!!message.enemyInstanceId,type=enemyActs?"player":"enemy",list=(enemyActs?currentTableCampaign.players:currentTableCampaign.enemies)||[];
+    const context=kind==="damage"&&currentTableCampaign.combat?.damageContext;
+    const node=document.querySelector('.zone-focus[data-cinematic-type="'+type+'"]');
+    const id=message.forcedTargetEnemyId||message.opportunityTargetEnemyId||(context?.active&&(enemyActs?context.targetCharacterId:context.targetEnemyId))||(currentTableRole==="player"?window.ECO_ZONES?.targetId:node?.dataset.actorKey);
+    const target=list.find(a=>String(a.characterId||a.enemyId||a.id)===String(id))||(!id&&list.length===1?list[0]:null);
+    if(!target)return false;
+    const pending=kind==="attack"?pendingAttackApplication:pendingDamageApplication;
+    queueMicrotask(()=>{if(kind==="attack"&&pendingAttackApplication===pending)applyPendingAttackToTarget(type,target);if(kind==="damage"&&pendingDamageApplication===pending)applyPendingDamageToTarget(type,target)});
+    return true;
+}
 function startAttackTargetSelection(
     messageId
 ){
@@ -9818,6 +9829,7 @@ function startAttackTargetSelection(
         );
 
 
+    if(directCombatRoll(message,'attack'))return;
     markAttackTargets();
 
 
@@ -10092,8 +10104,8 @@ function resolveAttackAgainstEnemy(enemy){
     if(enemyHasAbility(enemy,"espinhoso")&&pendingAttackApplication.attackerCharacterId){const attacker=getLiveCharacter(pendingAttackApplication.attackerCharacterId);if(attacker)damageCharacterFromAbility(attacker,Math.max(0,Number(enemy.corpo)||0),`Espinhoso de ${enemy.name||"Ameaça"}`);}
     if(enemyHasAbility(enemy,"toque-da-morte")&&normalizeEnemyAbilityId(pendingAttackApplication.attackSkill)==="luta"&&pendingAttackApplication.attackerCharacterId){const attacker=getLiveCharacter(pendingAttackApplication.attackerCharacterId);if(attacker){attacker.age=(Number(attacker.age)||0)+3;saveDamagedCharacter(attacker);addSystemChatMessage(`${attacker.name||"O atacante"} envelheceu 3 anos ao atacar ${enemy.name||"a ameaça"} com Luta.`);}}
     currentTableCampaign.combat=currentTableCampaign.combat||{};
-    currentTableCampaign.combat.pendingEnemyAttack={id:`enemy_attack_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,active:true,resolved:false,messageId:pendingAttackApplication.messageId,attackName:pendingAttackApplication.attackName,attackResult:Math.max(0,Number(pendingAttackApplication.attackResult)||0),attackerCharacterId:pendingAttackApplication.attackerCharacterId||null,attackerName:pendingAttackApplication.attackerName||"Atacante",targetEnemyId:enemy.enemyId||enemy.id,targetName:enemy.name||"Ameaça",desprevenido:pendingAttackApplication.desprevenido===true,noBlock:pendingAttackApplication.noBlock===true,onlineStrike:pendingAttackApplication.onlineStrike||null,createdAt:Date.now()};
-    saveTableCampaign();cancelAttackTargetSelection();addSystemChatMessage(`${pendingAttackApplication?.attackerName||"O atacante"} atacou ${enemy.name||"a ameaça"}. Aguardando reação da criatura.`);checkPendingEnemyAttackReaction();
+    currentTableCampaign.combat.pendingEnemyAttack={id:`enemy_attack_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,active:true,resolved:false,messageId:pendingAttackApplication.messageId,attackName:pendingAttackApplication.attackName,attackResult:Math.max(0,Number(pendingAttackApplication.attackResult)||0),attackerCharacterId:pendingAttackApplication.attackerCharacterId||null,attackerName:pendingAttackApplication.attackerName||"Atacante",targetEnemyId:enemy.enemyId||enemy.id,targetName:enemy.name||"Ameaça",desprevenido:pendingAttackApplication.desprevenido===true,noBlock:pendingAttackApplication.noBlock===true,wideAttack:!!(currentTableCampaign.chatMessages||[]).find(m=>m.id===pendingAttackApplication.messageId)?.wideAttack,onlineStrike:pendingAttackApplication.onlineStrike||null,createdAt:Date.now()};
+    saveTableCampaign();cancelAttackTargetSelection();answerEnemyAttackReaction(currentTableCampaign.combat.pendingEnemyAttack.desprevenido?"surprised":"guard");
 }
 
 function checkPendingEnemyAttackReaction(){
@@ -10102,12 +10114,7 @@ function checkPendingEnemyAttackReaction(){
     if(!request||request.active!==true||request.resolved===true)return;
     const enemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(request.targetEnemyId));
     if(!enemy)return;
-    if(window.ECO_THREAT_AI?.enabled(enemy))return;
-    if(request.desprevenido===true){answerEnemyAttackReaction("surprised");return;}
-    const pa=Math.max(0,Number(enemy.status?.paAtual??enemy.paAtual??enemy.pa)||0),state=enemyAbilityState(enemy),majorReady=state.esquivaMaiorArmed&&enemyHasAbility(enemy,"esquiva-maior");
-    openTablePanel("REAÇÃO",enemy.name||"Ameaça",`<div class="table-panel-card"><h3>${escapeTableHTML(request.attackerName||"Atacante")} atacou</h3><p>Ataque: <strong>${Number(request.attackResult)||0}</strong></p><p>Defesa: <strong>${Number(enemy.defense)||0}</strong> • RD: <strong>${Number(enemy.rd)||0}</strong> • PA: <strong>${pa}</strong></p>${majorReady?'<p><strong>Esquiva Maior preparada:</strong> ao escolher Esquivar, a RD do próximo dano será dobrada.</p>':""}</div><div class="attack-reaction-grid"><button type="button" class="attack-reaction-button enemy-reaction-choice" data-reaction="dodge" ${pa<1?"disabled":""}><strong>Esquivar</strong><span>1 PA • Presteza na Defesa</span></button><button type="button" class="attack-reaction-button enemy-reaction-choice" data-reaction="block" ${pa<1?"disabled":""}><strong>Bloquear</strong><span>1 PA • RD + Corpo</span></button><button type="button" class="attack-reaction-button enemy-reaction-choice" data-reaction="counter" ${pa<1?"disabled":""}><strong>Contra-atacar</strong><span>1 PA • ataca se o golpe errar</span></button><button type="button" class="attack-reaction-button enemy-reaction-choice" data-reaction="guard"><strong>Guardar</strong><span>Sem custo</span></button></div>`);
-    if(request.noBlock){const block=document.querySelector('.enemy-reaction-choice[data-reaction="block"]');if(block){block.disabled=true;const label=block.querySelector("span");if(label)label.textContent="Indisponível por Rompedor de Defesas";}}
-    document.querySelectorAll(".enemy-reaction-choice").forEach(button=>button.addEventListener("click",()=>answerEnemyAttackReaction(button.dataset.reaction)));
+    answerEnemyAttackReaction(request.desprevenido?"surprised":"guard");
 }
 
 function answerEnemyAttackReaction(reactionType){
@@ -10246,11 +10253,12 @@ cancelAttackTargetSelection();
 
 
 addSystemChatMessage(
-    `${attackerName} atacou ${targetCharacter.name || "o alvo"}. Aguardando reação.`
+    `${attackerName} atacou ${targetCharacter.name || "o alvo"}.`
 );
 
 
-checkPendingAttackReaction();
+if(currentTableCampaign.combat.pendingAttack.onlineTarget&&window.ECO_ONLINE_TABLE?.resolveDefense(targetCharacter.id,requestId))return;
+answerAttackReaction("guard",targetCharacter);
 
 }
 
@@ -10318,10 +10326,7 @@ function checkPendingAttackReaction(){
     lastAttackReactionShown =
         request.id;
 
-
-    openAttackReactionPanel(
-        request
-    );
+    answerAttackReaction("guard");
 
 }
 
@@ -11198,9 +11203,7 @@ function rollDodgeReadiness(
 =              RESPONDER ATAQUE
 ==========================================================*/
 
-function answerAttackReaction(
-    reactionType
-){
+function answerAttackReaction(reactionType,explicitTarget=null){
 
     refreshCurrentTableCampaign();
 
@@ -11213,8 +11216,7 @@ function answerAttackReaction(
             ?.pendingAttack;
 
 
-    const character =
-        currentTableCharacter;
+    const character = explicitTarget||currentTableCharacter;
 
 
     if(
@@ -12292,6 +12294,7 @@ function startDamageTargetSelection(
         );
 
 
+    if(directCombatRoll(message,'damage'))return;
     markDamageTargets();
 
 

@@ -1262,14 +1262,14 @@
     };
 
     const previousAnswerAttackReaction = answerAttackReaction;
-    answerAttackReaction = function(type){
+    answerAttackReaction = function(type,explicitTarget){
         const dodge = type === "dodge";
-        const character = currentTableCharacter;
+        const character = explicitTarget||currentTableCharacter;
         const always = dodge && hasAbility(character,"sempre-alerta");
         const focus = Math.max(0,Number(character?.attributes?.foco??character?.foco) || 0);
         const armedHardSkin=currentTableCampaign?.combat?.abilityState?.peleDura?.[character?.id];
 
-        previousAnswerAttackReaction(type);
+        previousAnswerAttackReaction(type,explicitTarget);
 
         refreshCurrentTableCampaign();
         const armedContext=currentTableCampaign?.combat?.damageContext;

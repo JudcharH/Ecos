@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const source=fs.readFileSync(new URL('./mesa.js',import.meta.url),'utf8').split('function directCombatRoll')[1].split('function startAttackTargetSelection')[0];
+const targets=[],callbacks=[],enemy={enemyId:'wolf'},player={characterId:'TED'};
+const ctx=vm.createContext({window:{ECO_ZONES:{targetId:'wolf'}},currentTableRole:'player',currentTableCampaign:{enemies:[enemy],players:[player]},document:{querySelector:()=>({dataset:{actorKey:'TED'}})},queueMicrotask:cb=>callbacks.push(cb),pendingAttackApplication:{},pendingDamageApplication:{},applyPendingAttackToTarget:(type,t)=>targets.push([type,t]),applyPendingDamageToTarget:(type,t)=>targets.push([type,t])});
+vm.runInContext('function directCombatRoll'+source,ctx);
+assert.equal(ctx.directCombatRoll({},'attack'),true);callbacks.shift()();assert.deepEqual(targets.pop(),['enemy',enemy]);
+ctx.currentTableRole='master';ctx.directCombatRoll({enemyInstanceId:'wolf'},'damage');callbacks.shift()();assert.deepEqual(targets.pop(),['player',player]);
+ctx.directCombatRoll({enemyInstanceId:'wolf'},'attack');ctx.pendingAttackApplication=null;callbacks.shift()();assert.equal(targets.length,0);

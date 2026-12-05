@@ -56,17 +56,10 @@ function entityForSlot(slot){
     return entity?{entity,type,position}:null;
 }
 function selectMasterPlayer(selection){
-    const entry=selection.entity,character=liveCharacter(entry.characterId);
-    closeCurrentPanel();
-    if(!character&&!entry.onlinePresence){
-        cinematicSelection=null;
-        renderHud();
-        openTablePanel("JOGADOR",entry.name||"Personagem",'<p>A ficha completa deste jogador não está disponível neste navegador.</p>');
-        return;
-    }
-    document.body.classList.remove("eco-sheet-hidden");
-    cinematicSelection=selection;
-    renderHud();
+    const slots=[...document.querySelectorAll('#cinematicFormation .cinematic-slot[data-cinematic-type="player"]')];
+    const i=slots.findIndex(slot=>slot.dataset.actorKey===String(selection.entity.characterId));
+    if(i<0)return;masterCamera.side="player";masterCamera.player=i;cinematicSelection=null;
+    closeCurrentPanel();renderHud();focusMasterStage();
 }
 function latestEntityRoll(model,type){
     const id=String(type==="player"?(model.characterId||model.id):(model.enemyId||model.id));
