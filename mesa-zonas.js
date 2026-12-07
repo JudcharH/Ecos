@@ -34,6 +34,9 @@
  document.addEventListener("contextmenu",e=>{if(enabled()&&e.target.closest(".table-play-area")&&!e.target.closest("input,textarea")){e.preventDefault();e.stopImmediatePropagation();wheel=!wheel;redraw()}},true);
  document.addEventListener("click",e=>{
    if(!enabled())return;
+   if(conditionStacks(currentTableCharacter,"controlado")&&e.target.closest('.zone-actions button:not([data-zone="mode"]),[data-zone="reaction"],[data-zone="range"],[data-zone="target"]')){
+       e.preventDefault();e.stopImmediatePropagation();addLocalAttackNotice("O mestre controla esta ficha.");return;
+   }
    if(wheel&&e.target.closest(".zone-wheel [data-v3]")){wheel=false;requestAnimationFrame(redraw)}
    const b=e.target.closest("[data-zone]");if(!b)return;
    switch(b.dataset.zone){
