@@ -4844,6 +4844,23 @@ function canPassCurrentTurn(){
 =              PASSAR TURNO
 ==========================================================*/
 
+function skipParalyzedTurns(combat){
+    while(!combat.waitingNextRound && combat.turnOrder?.length){
+        const turn=combat.turnOrder[combat.currentTurnIndex];
+        if(!turn)break;
+        const enemy=turn.type==="enemy";
+        const id=turn.characterId||turn.enemyId||turn.id;
+        const actor=enemy?(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(id)):getLiveCharacter(id)||window.ECO_ONLINE_TABLE?.targetModel(id);
+        if(!actor||!(conditionStacks(actor,"paralisia")||conditionStacks(actor,"paralisia-total")))break;
+        actor.conditions=actor.conditions.filter(item=>!["paralisia","paralisia-total"].includes(normalizeEnemyAbilityId(typeof item==="string"?item:item.id||item.name)));
+        if(!enemy){
+            if(turn.onlinePresence&&!getLiveCharacter(id))window.ECO_ONLINE_TABLE.saveRemoteSheet({...actor,__ecoRemote:true});
+            else saveDamagedCharacter(actor);
+        }
+        if(combat.currentTurnIndex+1>=combat.turnOrder.length)combat.waitingNextRound=true;
+        else combat.currentTurnIndex++;
+    }
+}
 function passCurrentCombatTurn(){
 
     refreshCurrentTableCampaign();
@@ -4951,7 +4968,8 @@ function passCurrentCombatTurn(){
     combat.updatedAt =
         Date.now();
 
-    const incomingParticipant=combat.turnOrder[nextIndex];
+    skipParalyzedTurns(combat);
+    const incomingParticipant=combat.waitingNextRound?null:combat.turnOrder[combat.currentTurnIndex];
     if(incomingParticipant?.type==="enemy"){
         const incomingEnemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(incomingParticipant.enemyId||incomingParticipant.id));
         if(incomingEnemy) incomingEnemy.combatPressure=0;
@@ -6312,12 +6330,11 @@ const ENEMY_CONDITION_CATALOG=[
     {id:"sangramento",name:"Sangramento",icon:"🩸",stackable:true,description:"Sofre 1d6 de dano por acúmulo a cada rodada."},
     {id:"envenenamento",name:"Envenenamento",icon:"☠️",stackable:true,description:"Sofre 2d4 de dano corporal por acúmulo a cada rodada. Corpo −1 enquanto envenenado, independentemente dos acúmulos."},
     {id:"chamas",name:"Chamas",icon:"🔥",stackable:true,description:"Sofre 1d6 de Energia por acúmulo a cada rodada. Defesa −2 enquanto em chamas, independentemente dos acúmulos."},
-    {id:"paralisia",name:"Paralisia",icon:"⚡",description:"Fracassa automaticamente em testes."},
-    {id:"paralisia-total",name:"Paralisia Total",icon:"⚡",description:"Fica completamente incapaz de agir."},
+    {id:"paralisia",name:"Paralisia",icon:"⚡",description:"Perde o próximo turno. A condição termina ao perder o turno."},
     {id:"imobilizado",name:"Imobilizado",icon:"⛓️",description:"Corpo −4, até o mínimo de zero."},
     {id:"caido",name:"Caído",icon:"⬇️",description:"Recebe penalidade física e na Defesa."},
     {id:"enjoado",name:"Enjoado",icon:"🤢",description:"Corpo, Foco e Nexo −1."},
-    {id:"morrendo",name:"Morrendo",icon:"🩸",description:"Fica inconsciente e sem PA."},
+    {id:"morrendo",name:"Morrendo",icon:"🩸",description:"Ao zerar PV, recebe Paralisia por um turno e Sangramento enquanto estiver Morrendo."},
     {id:"machucado",name:"Machucado",icon:"🩹",description:"Ativa a aparência machucada."},
     {id:"debilitado",name:"Debilitado",icon:"🦴",description:"Recebe menos PA por rodada."},
     {id:"enfraquecido",name:"Enfraquecido",icon:"💢",description:"Recebe penalidade em testes de Corpo."},
@@ -8864,6 +8881,7 @@ function passTableRound(){
         combat.firstRoundAbilityBonusesApplied=true;
     }
 
+    skipParalyzedTurns(combat);
     processEnemyRoundAbilities();
 
 
