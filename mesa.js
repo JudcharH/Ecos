@@ -1509,7 +1509,7 @@ function tableSceneForMode(mode=activeTableSceneMode()){const online=window.ECO_
 function setTableSceneForMode(mode,value){currentTableCampaign.sceneBackgrounds=currentTableCampaign.sceneBackgrounds||{};currentTableCampaign.sceneBackgrounds[mode]=value;if(mode==="combat")currentTableCampaign.scene=value}
 
 const CHARACTER_RD_TYPES=["mundana","balistico","perfuracao","corte","impacto","fogo","sangue","energia","morte","conhecimento","medo"];
-const MUNDANE_DAMAGE_TYPES=new Set(["balistico","perfuracao","corte","impacto"]);
+const MUNDANE_DAMAGE_TYPES=new Set(["corporal","balistico","perfuracao","corte","impacto"]);
 function normalizeTableDamageType(value){
     const normalized=String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
     if(normalized.includes("bal"))return "balistico";
@@ -6313,12 +6313,13 @@ function unlinkProtection(condition){
     partner.conditions=(partner.conditions||[]).filter(item=>item?.pairId!==condition.pairId);
     saveConditionModel(partner,condition.partnerType);
 }
-function chooseProtection(actor,type,role){
+function chooseProtection(actor,type,role,pay=null){
     const id=actor.enemyId||actor.id;
     const options=[...(currentTableCampaign.players||[]).map(entry=>({type:"player",id:entry.characterId,name:entry.name})),...(currentTableCampaign.enemies||[]).map(entry=>({type:"enemy",id:entry.enemyId||entry.id,name:entry.name}))].filter(entry=>(entry.type!==type||String(entry.id)!==String(id))&&combatModel(entry.type,entry.id));
     openTablePanel("PROTEÇÃO",role==="protetor"?"Quem será protegido?":"Quem recebe o ataque?",options.map((entry,i)=>'<button class="table-panel-card" data-condition-partner="'+i+'">'+escapeTableHTML(entry.name)+'</button>').join("")||"<p>Adicione outro participante à cena.</p>");
     document.querySelectorAll("[data-condition-partner]").forEach(button=>button.onclick=()=>{
         const entry=options[Number(button.dataset.conditionPartner)],partner=combatModel(entry.type,entry.id);
+        if(!partner||(pay&&!pay()))return;
         const pairId=crypto.randomUUID(),other=role==="protetor"?"protegido":"protetor";
         for(const [self,kind,roleId,targetKind,targetId] of [[actor,type,role,entry.type,entry.id],[partner,entry.type,other,type,id]]){
             for(const old of self.conditions||[])if(old?.pairId&&old.pairId!==pairId)unlinkProtection(old);
@@ -8692,7 +8693,7 @@ function rollTableCharacterSkill(
 ){
     const skill=character.skills?.find(item=>String(item.id)===String(skillId));if(!skill)return;
     const assist=currentTableCampaign?.combat?.npcAssists?.[character.id],npcTestBonus=assist&&Number(assist.round)===enemyCombatRound()?Number(assist.testBonus)||0:0;
-    const attribute=skill.selectedAttribute||skill.attribute||enemySkillAttribute(skill.name),attributeValue=Number(character.attributes?.[attribute]??character[attribute])||0,bonus=Number(skill.bonus)||0,abilityBonus=Number(window.ECO_GENERAL_ABILITY_SKILL_BONUS?.(character,skill.name))||0,penalty=Math.abs(Number(skill.penalty??skill.penalidade)||0),conditionModifier=getTableSkillConditionModifier(character,skill),result=rollCharacterTrainedTest(skill.training||skill.treino||"0",attributeValue+bonus+abilityBonus-penalty+conditionModifier+npcTestBonus);if(!result)return;
+    const attribute=skill.selectedAttribute||skill.attribute||enemySkillAttribute(skill.name),attributeValue=conditionAttribute(character,attribute,Number(character.attributes?.[attribute]??character[attribute])||0),bonus=Number(skill.bonus)||0,abilityBonus=Number(window.ECO_GENERAL_ABILITY_SKILL_BONUS?.(character,skill.name))||0,penalty=Math.abs(Number(skill.penalty??skill.penalidade)||0),conditionModifier=(typeof getTableSkillConditionModifier==="function"?getTableSkillConditionModifier(character,skill):0)-conditionSkillPenalty(character,skill.name),result=rollCharacterTrainedTest(skill.training||skill.treino||"0",attributeValue+bonus+abilityBonus-penalty+conditionModifier+npcTestBonus);if(!result)return;
     if(npcTestBonus){assist.testBonus=0;saveTableCampaign();}
     addRollChatMessage(`${skill.name||"Perícia"} • ${character.name||"Personagem"}${result.critical?" • CRÍTICO":""}`,result.formula,result.total,`${enemyRollDetail(result)}${result.critical?" • d12 principal = 12 • dado de treino adicional":""}`,{rollKind:"skill",playerCritical:result.critical});
 
@@ -10288,25 +10289,6 @@ function applyPendingAttackToTarget(
             addLocalAttackNotice(`${pendingAttackApplication.attackerName||"A ameaça"} está sob Cai Dentro e só pode atacar ${lock.characterName||"o personagem que a desafiou"} nesta rodada.`);return;
         }
     }
-
-    if(pendingAttackApplication.attackerEnemyId&&!pendingAttackApplication.protectedCostPaid){
-        const protectedTarget=(targetCharacter.conditions||[]).some(condition=>normalizeEnemyAbilityId(typeof condition==="string"?condition:condition.id||condition.name)==="protegido"&&!condition.pairId);
-        if(protectedTarget){
-            const attacker=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(pendingAttackApplication.attackerEnemyId));
-            const currentPA=Math.max(0,Number(attacker?.status?.paAtual??attacker?.paAtual??attacker?.pa)||0);
-            if(!attacker||currentPA<1){
-                addLocalAttackNotice("A ameaça não possui o PA adicional exigido por Protegido.");
-                return;
-            }
-            attacker.status=attacker.status&&typeof attacker.status==="object"?attacker.status:{};
-            attacker.status.paAtual=currentPA-1;
-            attacker.paAtual=attacker.status.paAtual;
-            pendingAttackApplication.protectedCostPaid=true;
-            addSystemChatMessage(`${attacker.name||"A ameaça"} gastou +1 PA para atacar ${targetCharacter.name} por causa de Protegido.`);
-            saveTableCampaign();
-        }
-    }
-
 
     /*
         Impede atacar a própria ficha por engano.
