@@ -311,7 +311,10 @@ function launchStrike(id,sheet,target,strike,nonce,cost,counter=false){
     addRollChatMessage(`Ataque online • ${name} • ${sheet.name}`,roll.formula,roll.total,enemyRollDetail(roll),{rollKind:"attack",attackName:name,applied:false});
     pendingAttackApplication={messageId:currentTableCampaign.chatMessages?.at(-1)?.id,attackName:name,attackResult:roll.total,attackerCharacterId:id,attackerName:sheet.name,attackSkill:attack.skill,
         onlineStrike:{nonce,formula:roll.critical?addEnemyDamageDice(formula,2):formula,cost,ignoreRD:attack.ignoreRD}};
-    resolveAttackAgainstEnemy(target);
+    const recipient=protectionTarget("enemy",target);
+    if(recipient?.type==="enemy")resolveAttackAgainstEnemy(recipient.entity);
+    else if(recipient?.entity)applyPendingAttackToTarget("player",recipient.entity);
+    else resolveAttackAgainstEnemy(target);
 }
 function chooseStrike(index,kind){
     if(currentTableRole!=="player"||!currentTableCampaign?.sharedGuest)return false;
@@ -785,12 +788,13 @@ async function saveRemoteSheet(character){
     try{
         const id=String(character.id||"").replace(/^eco-player-/,"");
         if(!id)return false;
-        const sheet=projectSheet({...character,updatedAt:Date.now()}),ref=s.api.doc(s.db,"ecoCampaigns",s.sharedId,"characters",String(character.id));
-        const presence=s.roster.find(entry=>String(entry.characterId)===String(character.id));
+        const presence=s.roster.find(entry=>String(entry.characterId)===String(character.id)||"eco-player-"+entry.uid===String(character.id));
+        const canonicalId=String(s.sheets.get(String(character.id))?.id||presence?.characterId||character.id);
+        const sheet=projectSheet({...character,id:canonicalId,updatedAt:Date.now()}),ref=s.api.doc(s.db,"ecoCampaigns",s.sharedId,"characters",canonicalId);
         const uid=String(presence?.uid||id);
         s.sheets.set("eco-player-"+uid,sheet);
         s.sheets.set(String(character.id),sheet);
-        await s.api.setDoc(ref,{characterId:String(character.id),controllerUid:uid,sheet:JSON.stringify({...sheet,photo:asset(sheet.photo)}),position:pos(presence?.position),updatedAt:sheet.updatedAt},{merge:true});
+        await s.api.setDoc(ref,{characterId:canonicalId,controllerUid:uid,sheet:JSON.stringify({...sheet,photo:asset(sheet.photo)}),position:pos(presence?.position),updatedAt:sheet.updatedAt},{merge:true});
         // A ficha canônica e as barras de PV usam o mesmo snapshot da campanha.
         sync();
         document.dispatchEvent(new Event("eco:sheet"));
