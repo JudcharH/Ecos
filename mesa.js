@@ -6511,13 +6511,18 @@ const ENEMY_CONDITION_CATALOG=[
     {id:"desprevenido",name:"Desprevenido",icon:"😶",description:"As condições de reação são ignoradas durante o ataque."},
     {id:"confuso",name:"Confuso",icon:"🌀",description:"Ao terminar o turno, move-se um alcance em uma direção sorteada pela mesa."}
 ];
+function appendTableCondition(actor,definition){
+    actor.conditions=Array.isArray(actor.conditions)?actor.conditions:[];
+    const index=actor.conditions.findIndex(item=>normalizeEnemyAbilityId(typeof item==="string"?item:item?.id||item?.name)===definition.id&&(!definition.stackable||!item?.locked));
+    if(index<0){actor.conditions.push({...definition,stacks:1});return;}
+    if(!definition.stackable)return;
+    const old=actor.conditions[index];
+    actor.conditions[index]={...definition,...(typeof old==="object"?old:{}),stacks:Math.max(1,Number(old?.stacks)||1)+1};
+}
 function addConditionToEnemy(enemy,definition){
     if(!enemy||!definition)return null;
     const enemyId=enemy.enemyId||enemy.id,liveEnemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(enemyId))||enemy;
-    liveEnemy.conditions=Array.isArray(liveEnemy.conditions)?liveEnemy.conditions:[];
-    const existing=liveEnemy.conditions.find(item=>String(typeof item==="string"?item:item.id)===definition.id);
-    if(existing&&definition.stackable&&typeof existing==="object")existing.stacks=Math.max(1,Number(existing.stacks)||1)+1;
-    else if(!existing)liveEnemy.conditions.push({...definition,stacks:1});
+    appendTableCondition(liveEnemy,definition);
     if(definition.id==="machucado")triggerEnemyMetamorphosis(liveEnemy);
     return liveEnemy;
 }
@@ -6586,7 +6591,7 @@ function openEnemyControlSheet(enemy,position){
     const enemyBodyHTML=enemyLifeMode==="body"?`<div class="table-panel-card"><h3>Partes do Corpo</h3><div class="table-panel-list">${bodyDamageParts(enemy,"enemy").map(part=>`<div class="table-panel-item"><strong>${escapeTableHTML(part.label)}</strong><span>${part.current}/${Number(enemy.bodyMaximums?.[part.id])||part.current}</span></div>`).join("")}</div></div>`:"";
     const skillEntries=Array.isArray(skills)?skills.map(item=>[item.name||item.id,enemySkillData(enemy,item.name||item.id).rank]):Object.entries(skills).map(([name])=>[name,enemySkillData(enemy,name).rank]);
     const skillButtons=skillEntries.filter(([,rank])=>rank>0).map(([name,rank])=>`<button type="button" class="secondary-button enemy-skill-roll" data-skill="${escapeTableHTML(name)}">${escapeTableHTML(name)} • ${enemyTrainingDie(rank)}</button>`).join("");
-    const conditionList=conditions.length?conditions.map((condition,index)=>{const value=typeof condition==="string"?{name:condition}:condition;return`<div class="table-panel-card" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center"><span>${escapeTableHTML(value.icon||"○")} ${escapeTableHTML(value.name||"Condição")}${Number(value.stacks)>1?` ×${Number(value.stacks)}`:""}</span><button type="button" class="secondary-button enemy-condition-remove" data-index="${index}">Remover</button></div>`}).join(""):"<p>Nenhuma condição ativa.</p>";
+    const conditionList=conditions.length?conditions.map((condition,index)=>{const value=typeof condition==="string"?{name:condition}:condition;return`<div class="table-panel-card" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center"><span>${escapeTableHTML(value.icon||"○")} ${escapeTableHTML(value.name||"Condição")}${Number(value.stacks)>1?` ×${Number(value.stacks)}`:""}</span><button type="button" class="secondary-button enemy-condition-remove" data-index="${index}" ${value.locked?"disabled":""}>${value.locked?"Vinculada":"Remover"}</button></div>`}).join(""):"<p>Nenhuma condição ativa.</p>";
     const hasActionPoint=enemyCurrentActionPoints(enemy)>=1;
     const attackCard=(kind,title,damage)=>`<div class="table-panel-card"><h3>${title}</h3><p>Dano: ${escapeTableHTML(damage||"—")}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><button type="button" class="primary-button enemy-quick-attack" data-attack="${kind}" data-roll="attack" ${hasActionPoint?"":"disabled"}>Acertar • 1 PA</button><button type="button" class="secondary-button enemy-quick-attack" data-attack="${kind}" data-roll="damage">Dano</button></div></div>`;
     const isWounded=conditions.some(condition=>String(typeof condition==="string"?condition:condition.id||condition.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado"),currentPhoto=(isWounded?enemy.woundedPhoto:"")||enemy.photo||"";
@@ -6607,7 +6612,7 @@ function openEnemyControlSheet(enemy,position){
     document.querySelectorAll(".enemy-skill-roll").forEach(button=>button.addEventListener("click",()=>rollEnemySkill(enemy,button.dataset.skill)));
     document.querySelectorAll(".enemy-use-ability").forEach(button=>button.addEventListener("click",()=>{if(!useNewEnemyAbility(enemy,button.dataset.ability,position))useEnemyAbility(enemy,button.dataset.ability,position)}));
     document.getElementById("enemyAddCondition")?.addEventListener("click",()=>openEnemyConditionSelector(enemy,position));
-    document.querySelectorAll(".enemy-condition-remove").forEach(button=>button.addEventListener("click",()=>{unlinkProtection(conditions[Number(button.dataset.index)]);enemy.conditions=conditions.filter((_,index)=>index!==Number(button.dataset.index));saveTableCampaign();renderCombatPositions();openEnemyControlSheet(enemy,position)}));
+    document.querySelectorAll(".enemy-condition-remove").forEach(button=>button.addEventListener("click",()=>{if(conditions[Number(button.dataset.index)]?.locked)return;unlinkProtection(conditions[Number(button.dataset.index)]);enemy.conditions=conditions.filter((_,index)=>index!==Number(button.dataset.index));saveTableCampaign();renderCombatPositions();openEnemyControlSheet(enemy,position)}));
     document.getElementById("enemyMoveFromSheet")?.addEventListener("click",()=>{closeCurrentPanel();startMoveEntity("enemy",enemy)});
     document.getElementById("enemyRemoveFromSheet")?.addEventListener("click",()=>{removeEntityFromScene("enemy",enemy);closeCurrentPanel()});
 }
