@@ -3246,6 +3246,7 @@ function rollQuickAttack(
     }
 
 
+    if(currentTableRole==="player"&&conditionStacks(currentTableCharacter,"controlado")){addLocalAttackNotice("O mestre controla esta ficha enquanto durar Controlado.");return;}
     const isHealingTest=type === "healing-test";
     const isHealing=type === "healing";
     let formula = type === "damage"
@@ -3263,6 +3264,7 @@ function rollQuickAttack(
             : String(formula).replace(/\bFoco\b/gi,"Corpo");
         if(type==="attack"){
             formula=includeQuickAttackTraining(formula,currentTableCharacter,attack);
+            const penalty=conditionSkillPenalty(currentTableCharacter,skill);if(penalty)formula+=" - "+penalty;
             if(skill==="luta"&&characterHasCombatAbility(currentTableCharacter,"combatador"))formula=`(${formula}) + 2`;
             if(skill==="pontaria"&&characterHasCombatAbility(currentTableCharacter,"disparo-surpresa"))formula=`(${formula}) + 5`;
         }
@@ -4854,7 +4856,7 @@ function skipParalyzedTurns(combat){
         if(!actor||!(conditionStacks(actor,"paralisia")||conditionStacks(actor,"paralisia-total")))break;
         actor.conditions=actor.conditions.filter(item=>!["paralisia","paralisia-total"].includes(normalizeEnemyAbilityId(typeof item==="string"?item:item.id||item.name)));
         if(!enemy){
-            if(turn.onlinePresence&&!getLiveCharacter(id))window.ECO_ONLINE_TABLE.saveRemoteSheet({...actor,__ecoRemote:true});
+            if(!getLiveCharacter(id))window.ECO_ONLINE_TABLE.saveRemoteSheet({...actor,__ecoRemote:true});
             else saveDamagedCharacter(actor);
         }
         if(combat.currentTurnIndex+1>=combat.turnOrder.length)combat.waitingNextRound=true;
@@ -9220,6 +9222,8 @@ function finalizeInitiativeIfReady(){
 
     combat.turnOrder =
         ordered;
+    combat.waitingNextRound=false;
+    skipParalyzedTurns(combat);
 
 
     combat.initiativeRequest =
