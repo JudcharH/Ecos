@@ -4873,9 +4873,13 @@ function skipParalyzedTurns(combat){
             if(!getLiveCharacter(id))window.ECO_ONLINE_TABLE.saveRemoteSheet({...actor,__ecoRemote:true});
             else saveDamagedCharacter(actor);
         }
+        saveTableCampaign();
+        tickTurnConditions(turn);
+        combat=currentTableCampaign.combat;
         if(combat.currentTurnIndex+1>=combat.turnOrder.length)combat.waitingNextRound=true;
         else combat.currentTurnIndex++;
     }
+    return combat;
 }
 function passCurrentCombatTurn(){
 
@@ -4979,7 +4983,7 @@ function passCurrentCombatTurn(){
     combat.updatedAt =
         Date.now();
 
-    skipParalyzedTurns(combat);
+    combat=skipParalyzedTurns(combat);
     const incomingParticipant=combat.waitingNextRound?null:combat.turnOrder[combat.currentTurnIndex];
     if(incomingParticipant?.type==="enemy"){
         const incomingEnemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(incomingParticipant.enemyId||incomingParticipant.id));
@@ -6368,7 +6372,7 @@ function conditionDamage(actor,type,value,label){
 function tickTurnConditions(participant){
     if(!participant)return;
     const type=participant.type,id=participant.characterId||participant.enemyId||participant.id;
-    const actor=combatModel(type,id);
+    let actor=combatModel(type,id);
     if(!actor)return;
     if(conditionStacks(actor,"confuso")){
         const current=Number(actor.combatZone)||0;
@@ -6383,6 +6387,7 @@ function tickTurnConditions(participant){
         if(!tick.count)continue;
         const formula=tick.count+"d"+tick.sides,roll=rollDiceExpression(formula);
         if(!roll)continue;
+        if(type==="enemy")actor=combatModel(type,id);
         const damageType=tick.id==="chamas"?"energia":"corporal";
         const rd=tick.id==="sangramento"?0:type==="enemy"?Number(actor.rd)||0:characterDamageReductionFor(actor,damageType);
         conditionDamage(type==="enemy"?combatModel(type,id):actor,type,Math.max(0,roll.total-rd),tick.label);
@@ -8975,7 +8980,7 @@ function passTableRound(){
     }
 
 
-    const combat =
+    let combat =
         currentTableCampaign.combat;
 
 
@@ -9038,7 +9043,7 @@ function passTableRound(){
         combat.firstRoundAbilityBonusesApplied=true;
     }
 
-    skipParalyzedTurns(combat);
+    combat=skipParalyzedTurns(combat);
     processEnemyRoundAbilities();
 
 
@@ -9111,7 +9116,7 @@ function finalizeInitiativeIfReady(){
     refreshCurrentTableCampaign();
 
 
-    const combat =
+    let combat =
         currentTableCampaign
             ?.combat;
 
@@ -9239,7 +9244,7 @@ function finalizeInitiativeIfReady(){
     combat.turnOrder =
         ordered;
     combat.waitingNextRound=false;
-    skipParalyzedTurns(combat);
+    combat=skipParalyzedTurns(combat);
 
 
     combat.initiativeRequest =
