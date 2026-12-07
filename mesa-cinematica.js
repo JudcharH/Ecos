@@ -164,6 +164,25 @@ function focusMasterStage(){
    const cmd=e.target.closest("[data-wheel-action]")?.dataset.wheelAction;
    if(cmd){masterWheel=false;focusMasterStage();if(cmd==="back")document.getElementById("leaveTable")?.click();else handleMenuAction(cmd);return}
    const action=e.target.closest("button")?.dataset.camera;if(!action)return;
+   if(action==="control"){
+       const id=e.target.closest("button").dataset.actor;
+       const actor=combatModel("player",id);
+       if(!conditionStacks(actor,"controlado"))return;
+       const enemies=currentTableCampaign.enemies||[];
+       openTablePanel("CONTROLADO",actor.name,'<label>Alvo<select id="controlledTarget">'+enemies.map((t,i)=>'<option value="'+i+'">'+esc(t.name)+'</option>').join("")+'</select></label>'+((actor.attacks||[]).map((a,i)=>a.isHealing?"":'<button data-controlled-strike="'+i+'">'+esc(a.name)+'</button>').join("")));
+       document.querySelectorAll("[data-controlled-strike]").forEach(b=>b.onclick=()=>{
+           const target=enemies[Number(document.getElementById("controlledTarget").value)],index=Number(b.dataset.controlledStrike);
+           if(!target)return;
+           closeCurrentPanel();
+           if(!getLiveCharacter(id)){window.ECO_ONLINE_TABLE?.controlledStrike(id,index,target.enemyId||target.id);return;}
+           currentTableCharacter=actor;
+           const before=currentTableCampaign.chatMessages?.at(-1)?.id;
+           rollQuickAttack(index,"attack");
+           const msg=currentTableCampaign.chatMessages?.at(-1);
+           if(msg&&msg.id!==before&&msg.rollKind==="attack"){startAttackTargetSelection(msg.id);applyPendingAttackToTarget("enemy",target);}
+       });
+       return;
+   }
    if(action==="reaction"){openPreparedReactions(masterControlledEnemy(),true);return}
    if(action==="wheel"){masterWheel=!masterWheel;focusMasterStage();return}
    if(action==="defense"){openTablePanel("DEFESA","Defesa na cena",'<div class="table-panel-card">'+esc(e.target.closest("button").textContent)+'</div>');return}
@@ -176,7 +195,7 @@ function focusMasterStage(){
  const m=viewed||(masterCamera.side==="enemy"?creatures[masterPreviewIndex]:null),s=m?.status||{},v=m?.onlineVitals||{};
  const human=m?.isHuman||/human/i.test([m?.type,m?.category,m?.kind].join(" "));
  const temp=Number(s.pvTemp??v.pvTemp)||0,hp=temp?"TEMP "+temp:(s.pvAtual??m?.pvAtual??m?.pv??"—");
- nav.innerHTML='<button data-camera="cycle" aria-label="Alternar visão">↻</button><b class="read-pv">PV '+esc(hp)+'</b><b class="read-pa">PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+(masterCamera.side==='enemy'&&m?'<button data-camera="reaction">Reação</button>':'')+((human||masterCamera.side==="player")?'<b class="read-pm">PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button class="shield" data-camera="defense">♢ DEF '+esc(v.defense??m?.defense?.total??m?.defense??"—")+'</button><button data-camera="flip">Inverter lado</button>';
+ nav.innerHTML='<button data-camera="cycle" aria-label="Alternar visão">↻</button><b class="read-pv">PV '+esc(hp)+'</b><b class="read-pa">PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+(masterCamera.side==='player'&&conditionStacks(m,"controlado")?'<button data-camera="control" data-actor="'+esc(m.characterId||m.id)+'">Controlar</button>':'')+(masterCamera.side==='enemy'&&m?'<button data-camera="reaction">Reação</button>':'')+((human||masterCamera.side==="player")?'<b class="read-pm">PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button class="shield" data-camera="defense">♢ DEF '+esc(v.defense??m?.defense?.total??m?.defense??"—")+'</button><button data-camera="flip">Inverter lado</button>';
  if(masterCamera.side==="enemy"&&m){const cell=nav.querySelector("b"),stack=document.createElement("div");stack.className="master-hp-stack";stack.innerHTML='<button data-camera="hp">PV '+esc(m.lifeMode==="body"?bodyDamageParts(m,"enemy").reduce((n,p)=>n+p.current,0):hp)+'</button><i data-eco-anchor hidden></i>';cell.replaceWith(stack);window.ECO_THREAT_AI?.mount(stack,m,focusMasterStage);}
  nav.insertAdjacentHTML("beforeend",'<button data-camera="wheel">Menu</button>'+(masterWheel?masterWheelHtml():""));
  scheduleResultRender();
