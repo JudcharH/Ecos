@@ -6272,6 +6272,42 @@ function conditionSkillPenalty(actor,name){
     if(["percepcao","presteza"].includes(skill)&&conditionStacks(actor,"penumbra"))penalty+=3;
     return penalty;
 }
+const combatReactions=[
+    {id:"reacao-esquiva",name:"Esquiva",description:"+5 Defesa contra um ataque."},
+    {id:"reacao-amparar",name:"Amparar",description:"Reduz à metade o dano após a RD."},
+    {id:"reacao-contra-golpe",name:"Contra-golpe",description:"Contra-ataca o agressor, que fica Desprevenido para esse ataque."}
+];
+function openPreparedReactions(actor,enemy=false){
+    if(!actor)return;
+    const available=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
+    openTablePanel("REAÇÃO","Preparar reação · 1 PA",combatReactions.map((item,index)=>
+        '<button class="table-panel-card" data-prepare-reaction="'+index+'" '+(available<1?'disabled':'')+'><strong>'+item.name+' · '+conditionStacks(actor,item.id)+' preparada(s)</strong><p>'+item.description+'</p></button>'
+    ).join(""));
+    document.querySelectorAll("[data-prepare-reaction]").forEach(button=>button.onclick=()=>{
+        const pa=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
+        if(pa<1)return;
+        const reaction=combatReactions[Number(button.dataset.prepareReaction)];
+        actor.conditions||=[];
+        const entry=actor.conditions.find(item=>item?.id===reaction.id);
+        if(entry)entry.stacks=Math.max(1,Number(entry.stacks)||1)+1;
+        else actor.conditions.push({...reaction,stacks:1});
+        actor.status||={};
+        actor.status.paAtual=pa-1;
+        if(enemy){actor.paAtual=pa-1;saveTableCampaign();}
+        else window.ECO_SHEET_V3.persist(actor);
+        closeCurrentPanel();
+        document.dispatchEvent(new Event("eco:v3-render"));
+    });
+}
+function spendPreparedReaction(actor,id){
+    if(conditionStacks(actor,"desprevenido"))return false;
+    const index=(actor.conditions||[]).findIndex(item=>item?.id===id);
+    if(index<0)return false;
+    const condition=actor.conditions[index];
+    if(condition.stacks>1)condition.stacks--;
+    else actor.conditions.splice(index,1);
+    return true;
+}
 const ENEMY_CONDITION_CATALOG=[
     {id:"sangramento",name:"Sangramento",icon:"🩸",stackable:true,description:"Sofre 1d6 de dano por acúmulo a cada rodada."},
     {id:"envenenamento",name:"Envenenamento",icon:"☠️",stackable:true,description:"Sofre 2d4 de dano corporal por acúmulo a cada rodada. Corpo −1 enquanto envenenado, independentemente dos acúmulos."},
@@ -10159,6 +10195,7 @@ function answerEnemyAttackReaction(reactionType){
         if(state.esquivaMaiorArmed&&enemyHasAbility(enemy,"esquiva-maior")){majorTriggered=true;reactionRD=baseRD*2;state.esquivaMaiorArmed=false;state.esquivaMaiorUsedRound=round;state.esquivaMaiorSceneUses=Math.max(0,Number(state.esquivaMaiorSceneUses)||0)+1;}
     }else if(reactionType==="block"){reactionName="Bloquear";reactionRD=baseRD+Math.max(0,Number(enemy.corpo)||0);}else if(reactionType==="counter")reactionName="Contra-atacar";else reactionType="guard";
     enemy.status.paAtual=Math.max(0,currentPA-cost);enemy.paAtual=enemy.status.paAtual;
+    if(!request.desprevenido&&spendPreparedReaction(enemy,"reacao-esquiva"))finalDefense+=5;
     const hit=Number(request.attackResult)>=finalDefense;
     if(hit){enemy.combatPressure=pressure+2;}
     request.active=false;request.resolved=true;request.hit=hit;request.reaction={type:reactionType,name:majorTriggered?"Esquiva Maior":reactionName,paCost:cost,baseDefense,finalDefense,baseRD,reactionRD,majorTriggered,answeredAt:Date.now()};
@@ -11415,6 +11452,7 @@ else if(reactionType === "counter"){
     }
 
 
+    if(!request.desprevenido&&spendPreparedReaction(character,"reacao-esquiva"))finalDefense+=5;
     character.status.paAtual =
         Math.max(
             0,
