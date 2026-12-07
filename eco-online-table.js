@@ -62,7 +62,7 @@ function projectSheet(c){
         defense:{total:integer(c.defense?.total??status.defense)},
         combatPressure:integer(c.combatPressure),
         status:Object.fromEntries(["pvAtual","pvMax","pmAtual","pmMax","paAtual","paMax","defense","rd","pvTemp"].map(key=>[key,integer(status[key])])),
-        conditions:(Array.isArray(c.conditions)?c.conditions:[]).slice(0,40).map(v=>str(typeof v==="string"?v:v?.name||v?.id)).filter(Boolean),
+        conditions:(Array.isArray(c.conditions)?c.conditions:[]).slice(0,40).map(v=>typeof v==="string"?str(v):{id:str(v?.id),name:str(v?.name),stacks:Math.max(1,integer(v?.stacks,100)),source:str(v?.source),locked:!!v?.locked,pairId:str(v?.pairId),partnerType:str(v?.partnerType),partnerId:str(v?.partnerId),weapons:(Array.isArray(v?.weapons)?v.weapons:[]).slice(0,100).map(w=>({name:str(w.name),damage:str(w.damage),skill:str(w.skill),damageType:str(w.damageType)}))}).filter(Boolean),
         skills:skills.slice(0,50).map(v=>({name:str(v?.name||v?.id),training:str(v?.training||v?.treino,24),bonus:integer(v?.bonus,100),penalty:integer(v?.penalty??v?.penalidade,100)})),
         attacks:attacks.slice(0,30).map(v=>({
             name:str(v?.name),attack:str(v?.attack||v?.roll,100),damage:str(v?.damage||v?.dano,100),
@@ -221,7 +221,7 @@ function applyCommand(s,uid,command){
     if(command.kind==="strike"){
         const key=turnKey(c),sheet=getSheet(id);
         const used=c.onlineStrikeLog?.key===key?c.onlineStrikeLog.nonces:[];
-        if(!sheet||!key||key!==command.key||c.turnOrder?.[c.currentTurnIndex]?.characterId!==id||
+        if(!sheet||conditionStacks(sheet,"controlado")||!key||key!==command.key||c.turnOrder?.[c.currentTurnIndex]?.characterId!==id||
             c.pendingAttack?.active||c.pendingEnemyAttack?.active||c.damageContext?.active||isWaiting(c)||used.includes(command.nonce)||used.length>=100||
             pendingAttackApplication||pendingDamageApplication||pendingBodyDamageApplication)return false;
         const target=(currentTableCampaign.enemies||[]).find(v=>String(v.enemyId||v.id)===command.target);
@@ -299,7 +299,7 @@ function launchStrike(id,sheet,target,strike,nonce,cost,counter=false){
     const skill=sheet.skills.find(v=>normalizeEnemyAbilityId(v.name)===normalizeEnemyAbilityId(attack.skill));
     const ranged=normalizeEnemyAbilityId(attack.skill)==="pontaria";
     const roll=rollCharacterTrainedTest(/^(?:0|1d4|1d8|1d12)$/.test(skill?.training)?skill.training:"0",
-        integer(sheet.attributes[ranged?"foco":"corpo"],100)+(skill?.bonus||0)-(skill?.penalty||0));
+        conditionAttribute(sheet,ranged?"foco":"corpo",integer(sheet.attributes[ranged?"foco":"corpo"],100))+(skill?.bonus||0)-(skill?.penalty||0)-conditionSkillPenalty(sheet,attack.skill));
     if(!roll)return;
     const name=counter?"Contra-ataque • "+attack.name:attack.name;
     addRollChatMessage(`Ataque online • ${name} • ${sheet.name}`,roll.formula,roll.total,enemyRollDetail(roll),{rollKind:"attack",attackName:name,applied:false});
@@ -370,7 +370,7 @@ function applyReceipt(character,receipt,rd){
     if(seen.includes(receipt.id))return false;
     const status=character.status;
     status.paAtual=Math.max(0,integer(status.paAtual)-receipt.paCost);
-    const damage=Math.max(0,receipt.damage-rd-receipt.blockBonus);
+    const damage=ampararDamage(character,Math.max(0,receipt.damage-rd-receipt.blockBonus));
     const absorbed=Math.min(Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV)),damage);
     const remaining=damage-absorbed,before=integer(status.pvAtual);
     status.pvTemp=Math.max(0,Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV))-absorbed);
