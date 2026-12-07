@@ -101,3 +101,5 @@ body .zone-actions.combat-tray,body.cinematic-master[data-scene-mode=combat] #ci
 #ecoDuelResults>div+div{inset:auto 3% 0 auto}
 #ecoDuelResults small{font-size:.72rem;font-weight:700}
 #ecoDuelResults strong{font-size:clamp(1.35rem,2vw,2rem);line-height:1}
+body.cinematic-master #cinematicFormation .cinematic-entity-result{display:none!important}
+.table-play-area:has(.zone-wheel) #ecoDuelResults{visibility:hidden}

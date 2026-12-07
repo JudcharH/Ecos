@@ -178,6 +178,7 @@ function focusMasterStage(){
  nav.innerHTML='<button data-camera="cycle" aria-label="Alternar visão">↻</button><b class="read-pv">PV '+esc(hp)+'</b><b class="read-pa">PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+((human||masterCamera.side==="player")?'<b class="read-pm">PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button class="shield" data-camera="defense">♢ DEF '+esc(v.defense??m?.defense?.total??m?.defense??"—")+'</button><button data-camera="flip">Inverter lado</button>';
  if(masterCamera.side==="enemy"&&m){const cell=nav.querySelector("b"),stack=document.createElement("div");stack.className="master-hp-stack";stack.innerHTML='<button data-camera="hp">PV '+esc(m.lifeMode==="body"?bodyDamageParts(m,"enemy").reduce((n,p)=>n+p.current,0):hp)+'</button><i data-eco-anchor hidden></i>';cell.replaceWith(stack);window.ECO_THREAT_AI?.mount(stack,m,focusMasterStage);}
  nav.insertAdjacentHTML("beforeend",'<button data-camera="wheel">Menu</button>'+(masterWheel?masterWheelHtml():""));
+ scheduleResultRender();
 }
 function portraitForParticipant(participant){
     const id=participant.characterId||participant.enemyId||participant.id;
@@ -731,7 +732,11 @@ function paintResult(root,view,animate=false){
 }
 function renderResult(){
     let duel=document.getElementById("ecoDuelResults");
-    const history=visibleCinematicRolls(),player=history.findLast(m=>m.characterId&&!m.enemyInstanceId),enemy=history.findLast(m=>m.enemyInstanceId);
+    const slot=currentTableRole==="master"&&document.querySelector('#cinematicFormation .zone-focus[data-cinematic-type="player"]');
+    const id=currentTableRole==="master"?(slot&&entityForSlot(slot)?.entity?.characterId):window.ECO_ZONES?.viewedPlayerId;
+    const entry=id&&currentTableCampaign?.players?.find(p=>p.characterId===id);
+    const ids=new Set([id,entry?.sheetId,entry?.remoteCharacterId,currentTableRole==="player"&&id===currentTableCharacter?.id&&window.ECO_ONLINE_TABLE?.ownRollAlias?.()].filter(Boolean).map(String));
+    const history=visibleCinematicRolls(),player=history.findLast(m=>!m.enemyInstanceId&&ids.has(String(m.characterId))),enemy=history.findLast(m=>m.enemyInstanceId);
     if(sceneMode()==="combat"&&(player||enemy)){
         if(!duel){duel=document.createElement("div");duel.id="ecoDuelResults";duel.setAttribute("aria-live","polite");document.querySelector(".table-play-area")?.append(duel)}
         const html=[[player,"Jogador"],[enemy,"Ameaça"]].map(([roll,label])=>roll?`<div><small>${label}</small><strong>${esc(roll.total)}</strong></div>`:"<div></div>").join("");

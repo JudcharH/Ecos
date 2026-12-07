@@ -45,5 +45,5 @@
      case "target":{const list=enemies(),i=list.findIndex(v=>eid(v)===targetId),t=list[i];if(!t)return;if(pendingAttackApplication){applyPendingAttackToTarget("enemy",t);return}if(pendingDamageApplication){applyPendingDamageToTarget("enemy",t);return}targetId=eid(list[(i+1)%list.length]);break}
    }redraw();
  });
- window.ECO_ZONES={hud,zone,enabled,rangePopup,get targetId(){return targetId}};
+ window.ECO_ZONES={hud,zone,enabled,rangePopup,get targetId(){return targetId},get viewedPlayerId(){return allies().find(p=>p.characterId===allyId)?.characterId||currentTableCharacter?.id}};
 })();
