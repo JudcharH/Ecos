@@ -6224,7 +6224,7 @@ function enemySkillData(enemy,name){
 }
 function enemyRollDetail(result){return (result.details||[]).map(part=>part.type==="dice"?`${part.formula} [${(part.rolls||[]).join(", ")}]`:String(part.value??"")).filter(Boolean).join(" + ");}
 function rollEnemyTrainedTest(enemy,name,attributeOverride=null){
-    const skill=enemySkillData(enemy,name),attribute=attributeOverride||enemySkillAttribute(name),attributeValue=Number(enemy[attribute]??enemy.attributes?.[attribute])||0,training=enemyTrainingDie(skill.rank),modifier=attributeValue+skill.bonus-skill.penalty;
+    const skill=enemySkillData(enemy,name),attribute=attributeOverride||enemySkillAttribute(name),attributeValue=conditionAttribute(enemy,attribute,Number(enemy[attribute]??enemy.attributes?.[attribute])||0),training=enemyTrainingDie(skill.rank),modifier=attributeValue+skill.bonus-skill.penalty-conditionSkillPenalty(enemy,name);
     const principal=rollDiceExpression("1d12");if(!principal)return null;
     const principalRoll=Number(principal.details?.find(part=>part.type==="dice")?.rolls?.[0])||Number(principal.total)||0,critical=principalRoll===12;
     const trainingCount=training==="0"?0:(critical?2:1),trainingSides=Number(training.replace("1d",""))||0,trainingFormula=trainingCount?`${trainingCount}d${trainingSides}`:"0",trainingResult=trainingCount?rollDiceExpression(trainingFormula):null,trainingTotal=Number(trainingResult?.total)||0,total=principalRoll+trainingTotal+modifier;
@@ -6248,26 +6248,50 @@ function rollEnemySkill(enemy,name,metadata={}){
     addRollChatMessage(label,result.formula,result.total,`${enemyRollDetail(result)}${result.critical?" • d12 principal = 12 • dado de treino adicional":""}`,{...metadata,enemyCritical:result.critical});
     return result;
 }
+function conditionStacks(actor,id){
+    return (actor?.conditions||[]).reduce((total,item)=>{
+        const key=normalizeEnemyAbilityId(typeof item==="string"?item:item?.id||item?.name);
+        return key===id?total+Math.max(1,Number(item.stacks)||1):total;
+    },0);
+}
+function conditionAttribute(actor,key,value){
+    let penalty=conditionStacks(actor,"enjoado")?1:0;
+    if(key==="corpo"){
+        if(conditionStacks(actor,"imobilizado"))penalty+=4;
+        if(conditionStacks(actor,"envenenamento"))penalty++;
+    }
+    if(key==="foco"&&conditionStacks(actor,"lento"))penalty+=4;
+    return Math.max(0,value-penalty);
+}
+function conditionSkillPenalty(actor,name){
+    const skill=normalizeEnemyAbilityId(name);
+    let penalty=0;
+    if(["percepcao","pontaria"].includes(skill)&&conditionStacks(actor,"cego"))penalty+=5;
+    if(skill==="percepcao"&&conditionStacks(actor,"surdo"))penalty+=5;
+    if(skill==="vontade"&&conditionStacks(actor,"traumatizado"))penalty+=5;
+    if(["percepcao","presteza"].includes(skill)&&conditionStacks(actor,"penumbra"))penalty+=3;
+    return penalty;
+}
 const ENEMY_CONDITION_CATALOG=[
-    {id:"sangramento",name:"Sangramento",icon:"🩸",stackable:true,description:"Sofre dano de sangramento por rodada."},
-    {id:"envenenamento",name:"Envenenamento",icon:"☠️",stackable:true,description:"Sofre dano por rodada e penalidade física."},
-    {id:"chamas",name:"Chamas",icon:"🔥",description:"Sofre dano por rodada até apagar as chamas."},
+    {id:"sangramento",name:"Sangramento",icon:"🩸",stackable:true,description:"Sofre 1d6 de dano por acúmulo a cada rodada."},
+    {id:"envenenamento",name:"Envenenamento",icon:"☠️",stackable:true,description:"Sofre 2d4 de dano corporal por acúmulo a cada rodada. Corpo −1 enquanto envenenado, independentemente dos acúmulos."},
+    {id:"chamas",name:"Chamas",icon:"🔥",stackable:true,description:"Sofre 1d6 de Energia por acúmulo a cada rodada. Defesa −2 enquanto em chamas, independentemente dos acúmulos."},
     {id:"paralisia",name:"Paralisia",icon:"⚡",description:"Fracassa automaticamente em testes."},
     {id:"paralisia-total",name:"Paralisia Total",icon:"⚡",description:"Fica completamente incapaz de agir."},
-    {id:"imobilizado",name:"Imobilizado",icon:"⛓️",description:"Recebe penalidade em testes físicos e Defesa."},
+    {id:"imobilizado",name:"Imobilizado",icon:"⛓️",description:"Corpo −4, até o mínimo de zero."},
     {id:"caido",name:"Caído",icon:"⬇️",description:"Recebe penalidade física e na Defesa."},
-    {id:"enjoado",name:"Enjoado",icon:"🤢",description:"Recebe penalidade em testes físicos."},
+    {id:"enjoado",name:"Enjoado",icon:"🤢",description:"Corpo, Foco e Nexo −1."},
     {id:"morrendo",name:"Morrendo",icon:"🩸",description:"Fica inconsciente e sem PA."},
     {id:"machucado",name:"Machucado",icon:"🩹",description:"Ativa a aparência machucada."},
     {id:"debilitado",name:"Debilitado",icon:"🦴",description:"Recebe menos PA por rodada."},
     {id:"enfraquecido",name:"Enfraquecido",icon:"💢",description:"Recebe penalidade em testes de Corpo."},
-    {id:"lento",name:"Lento",icon:"🐌",description:"Recebe penalidade de velocidade."},
+    {id:"lento",name:"Lento",icon:"🐌",description:"Foco −4."},
     {id:"cansado",name:"Cansado",icon:"😵",description:"Habilidades custam o dobro."},
     {id:"controlado",name:"Controlado",icon:"🧠",description:"Entrega suas ações ao controlador."},
-    {id:"cego",name:"Cego",icon:"👁️",description:"Recebe penalidades ligadas à visão."},
-    {id:"surdo",name:"Surdo",icon:"🔇",description:"Recebe penalidades ligadas à audição."},
-    {id:"traumatizado",name:"Traumatizado",icon:"🧠",description:"Recebe penalidade em Vontade."},
-    {id:"penumbra",name:"Penumbra",icon:"🌑",description:"Recebe penalidade em Percepção e Reflexos."},
+    {id:"cego",name:"Cego",icon:"👁️",description:"Percepção e Pontaria −5."},
+    {id:"surdo",name:"Surdo",icon:"🔇",description:"Percepção −5."},
+    {id:"traumatizado",name:"Traumatizado",icon:"🧠",description:"Vontade −5."},
+    {id:"penumbra",name:"Penumbra",icon:"🌑",description:"Percepção e Presteza −3."},
     {id:"vulneravel",name:"Vulnerável",icon:"🎯",description:"Sofre efeitos ampliados de dano bônus."},
     {id:"desprevenido",name:"Desprevenido",icon:"😶",description:"Não pode reagir e perde Defesa."},
     {id:"confuso",name:"Confuso",icon:"🌀",description:"Move-se e age de forma imprevisível."}
@@ -10124,7 +10148,7 @@ function answerEnemyAttackReaction(reactionType){
     const request=currentTableCampaign.combat?.pendingEnemyAttack,enemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(request?.targetEnemyId));
     if(!request||!enemy||request.active!==true)return;
     enemy.status=enemy.status&&typeof enemy.status==="object"?enemy.status:{};
-    const pressure=Math.max(0,Number(enemy.combatPressure)||0),baseDefense=Math.max(0,(Number(enemy.defense)||0)-pressure),baseRD=Math.max(0,Number(enemy.rd)||0),currentPA=Math.max(0,Number(enemy.status.paAtual??enemy.paAtual??enemy.pa)||0),state=enemyAbilityState(enemy),round=enemyCombatRound();
+    const pressure=Math.max(0,Number(enemy.combatPressure)||0),baseDefense=Math.max(0,(Number(enemy.defense)||0)-pressure-(conditionStacks(enemy,"chamas")?2:0)),baseRD=Math.max(0,Number(enemy.rd)||0),currentPA=Math.max(0,Number(enemy.status.paAtual??enemy.paAtual??enemy.pa)||0),state=enemyAbilityState(enemy),round=enemyCombatRound();
     let cost=0,finalDefense=baseDefense,reactionRD=baseRD,reactionName="Guardar",dodgeResult=null,majorTriggered=false;
     if(["dodge","block","counter"].includes(reactionType)){cost=1;if(currentPA<1)return;}
     if(reactionType==="surprised"){
