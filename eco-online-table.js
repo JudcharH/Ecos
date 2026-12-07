@@ -131,7 +131,7 @@ function projectCombat(combat={},rollMessages=[]){
         }:combat.onlineAttack||null,
         onlineDamage:receipt?{
             id:str(receipt.id),target:str(receipt.target),name:str(receipt.name),hit:receipt.hit===true,
-            damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
+            spentDodge:!!receipt.spentDodge,spentCounter:!!receipt.spentCounter,damageType:str(receipt.damageType),damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
             outgoing:receipt.outgoing===true,landed:receipt.landed===true,
             attackTotal:integer(receipt.attackTotal),rolledDamage:integer(receipt.rolledDamage)
         }:null,
@@ -237,6 +237,7 @@ function applyCommand(s,uid,command){
         c.onlineDamage.acked=true;
         if(request?.id===command.key)delete request.onlineCounter;
         saveTableCampaign();
+        if(request?.id===command.key)finishPreparedCounter(request);
         if(counter){
             const sheet=getSheet(id),target=(currentTableCampaign.enemies||[]).find(v=>String(v.enemyId||v.id)===String(counter.enemyId));
             const strike=sheet&&sheet.status.pvAtual>0&&prepareStrike(sheet,counter.index,target);
@@ -257,13 +258,18 @@ function applyCommand(s,uid,command){
             request.onlineCounter={index:counterIndex,enemyId:request.attackerEnemyId};
         }
         const defense=Math.max(0,sheet.defense.total-sheet.combatPressure);
-        const finalDefense=defense+(type==="dodge"?Math.max(0,Number(rollDodgeReadiness(sheet)?.total)||0):0);
+        const snapshot={...sheet,conditions:structuredClone(sheet.conditions||[])};
+        const dodge=!request.desprevenido&&spendPreparedReaction(snapshot,"reacao-esquiva");
+        const prepared=takeCounter(snapshot,request,"player");
+        request.preparedCounter=prepared?{...prepared,actorId:id}:null;
+        request.spentDodge=dodge;
+        const finalDefense=defense+(dodge?5:0)+(type==="dodge"?Math.max(0,Number(rollDodgeReadiness(sheet)?.total)||0):0);
         const blockBonus=type==="block"?integer(sheet.attributes.vig):0,paCost=type==="guard"?0:1;
         Object.assign(request,{active:false,resolved:true,hit:Number(request.attackResult)>=finalDefense,
             reaction:{type,finalDefense,baseDefense:defense,reactionRD:blockBonus,blockBonus,paCost}});
         markAttackMessageAsApplied(request);
         if(request.hit)c.damageContext={active:true,consumed:false,attackRequestId:request.id,targetCharacterId:id,reaction:type};
-        else c.onlineDamage={id:request.id,target:id,name:request.attackName,hit:false,damage:0,blockBonus,paCost,acked:false};
+        else c.onlineDamage={id:request.id,target:id,name:request.attackName,hit:false,damage:0,spentDodge:dodge,spentCounter:!!prepared,blockBonus,paCost,acked:false};
         saveTableCampaign();
         return true;
     }
@@ -276,7 +282,7 @@ function applyCommand(s,uid,command){
         finalizeInitiativeIfReady();
         return true;
     }
-    if(command.kind==="pass"&&turnKey(c)&&turnKey(c)===command.key&&c.turnOrder?.[c.currentTurnIndex]?.characterId===id&&!c.pendingAttack?.active&&!c.pendingEnemyAttack?.active&&(!c.onlineDamage||c.onlineDamage.acked)){
+    if(command.kind==="pass"&&!conditionStacks(getSheet(id),"controlado")&&turnKey(c)&&turnKey(c)===command.key&&c.turnOrder?.[c.currentTurnIndex]?.characterId===id&&!c.pendingAttack?.active&&!c.pendingEnemyAttack?.active&&(!c.onlineDamage||c.onlineDamage.acked)){
         passCurrentCombatTurn();
         return true;
     }
@@ -361,7 +367,7 @@ function queueDamage(entry,data){
     const c=currentTableCampaign?.combat,request=c?.pendingAttack;
     if(!scope?.owner||!entry?.onlinePresence||!request?.onlineTarget||request.active||!request.hit||request.targetCharacterId!==entry.characterId||isWaiting(c)||c.damageContext?.consumed)return false;
     c.onlineDamage={id:request.id,target:entry.characterId,name:request.attackName,hit:true,damage:integer(data.damage),
-        blockBonus:request.reaction?.blockBonus||0,paCost:request.reaction?.paCost||0,acked:false};
+        spentDodge:!!request.spentDodge,spentCounter:!!request.preparedCounter,damageType:data.damageType||"impacto",blockBonus:request.reaction?.blockBonus||0,paCost:request.reaction?.paCost||0,acked:false};
     if(c.damageContext){c.damageContext.consumed=true;c.damageContext.active=false;}
     return true;
 }
@@ -370,6 +376,8 @@ function applyReceipt(character,receipt,rd){
     if(seen.includes(receipt.id))return false;
     const status=character.status;
     status.paAtual=Math.max(0,integer(status.paAtual)-receipt.paCost);
+    if(receipt.spentDodge)spendPreparedReaction(character,"reacao-esquiva");
+    if(receipt.spentCounter)takeCounter(character,{},"player");
     const damage=ampararDamage(character,Math.max(0,receipt.damage-rd-receipt.blockBonus));
     const absorbed=Math.min(Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV)),damage);
     const remaining=damage-absorbed,before=integer(status.pvAtual);
@@ -423,7 +431,7 @@ async function receiveCombat(s){
         const character=currentTableCharacter;
         if(!character)return;
         ensureCharacterHeart(character);
-        if(applyReceipt(character,receipt,characterDamageReductionFor(character,"impacto"))){
+        if(applyReceipt(character,receipt,characterDamageReductionFor(character,receipt.damageType||"impacto"))){
             if(character.heart.current<=0)markCharacterDead(character);
             if(!saveDamagedCharacter(character))throw new Error("Não foi possível salvar a ficha.");
             document.dispatchEvent(new CustomEvent("eco:v3-render"));
