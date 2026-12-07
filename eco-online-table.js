@@ -333,6 +333,15 @@ function chooseStrike(index,kind){
     })();
     return true;
 }
+function controlledStrike(id,index,targetId){
+    const sheet=getSheet(id),c=currentTableCampaign?.combat;
+    const target=currentTableCampaign?.enemies?.find(e=>String(e.enemyId||e.id)===String(targetId));
+    if(!scope?.owner||!sheet||!conditionStacks(sheet,"controlado")||c?.pendingAttack?.active||c?.pendingEnemyAttack?.active||c?.damageContext?.active||isWaiting(c))return false;
+    const strike=prepareStrike(sheet,index,target);
+    if(!strike||sheet.status.paAtual<1+strike.attack.extraPA)return false;
+    launchStrike(id,sheet,target,strike,crypto.randomUUID(),1+strike.attack.extraPA);
+    return true;
+}
 function finishStrike(request){
     const strike=request.onlineStrike,c=currentTableCampaign.combat;
     if(!strike||c.onlineDamage?.id===strike.nonce)return;
@@ -817,6 +826,6 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
+window.ECO_ONLINE_TABLE={controlledStrike,resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 window.ECO_ONLINE_TABLE.ownRollAlias=()=>scope&&!scope.owner&&scope.localId===currentTableCampaign?.id?"eco-player-"+scope.uid:null;
 })();
