@@ -4589,7 +4589,21 @@ function triggerPlayerAttackOpportunities(enemy,fromPosition,toPosition){
 =              SALVAR CAMPANHA
 ==========================================================*/
 
+function syncThreatLifeConditions(enemy){
+    const hp=enemy.lifeMode==="body"?enemy.body?.chest:enemy.status?.pvAtual;
+    if(hp==null)return;
+    const source="eco-threat-death",conditions=enemy.conditions||[];
+    if(Number(hp)>0){
+        if(conditions.some(c=>c?.source===source))enemy.conditions=conditions.filter(c=>c?.source!==source||c.id==="paralisia");
+        return;
+    }
+    if(conditions.some(c=>c?.source===source&&c.id==="morrendo"))return;
+    enemy.conditions=conditions;
+    for(const [id,name] of [["morrendo","Morrendo"],["paralisia","Paralisia"],["sangramento","Sangramento"]])
+        conditions.push({id,name,source,locked:id!=="paralisia"});
+}
 function saveTableCampaign(){
+    for(const enemy of currentTableCampaign?.enemies||[])syncThreatLifeConditions(enemy);
 
     const index =
         tableCampaigns.findIndex(
@@ -4873,7 +4887,7 @@ function passCurrentCombatTurn(){
     }
 
 
-    const combat =
+    let combat =
         currentTableCampaign
             ?.combat;
 
@@ -4908,6 +4922,7 @@ function passCurrentCombatTurn(){
 
     if(combat.waitingNextRound)return;
     tickTurnConditions(currentParticipant);
+    combat=currentTableCampaign.combat;
 
     const nextIndex =
         Number(
@@ -6306,7 +6321,7 @@ function chooseProtection(actor,type,role){
         const entry=options[Number(button.dataset.conditionPartner)],partner=combatModel(entry.type,entry.id);
         const pairId=crypto.randomUUID(),other=role==="protetor"?"protegido":"protetor";
         for(const [self,kind,roleId,targetKind,targetId] of [[actor,type,role,entry.type,entry.id],[partner,entry.type,other,type,id]]){
-            for(const old of self.conditions||[])if(old?.pairId)unlinkProtection(old);
+            for(const old of self.conditions||[])if(old?.pairId&&old.pairId!==pairId)unlinkProtection(old);
             self.conditions=(self.conditions||[]).filter(c=>!c?.pairId);
             self.conditions.push({id:roleId,name:roleId==="protetor"?"Protetor":"Protegido",pairId,partnerId:targetId,partnerType:targetKind});
             saveConditionModel(self,kind);
@@ -6369,7 +6384,7 @@ function tickTurnConditions(participant){
         if(!roll)continue;
         const damageType=tick.id==="chamas"?"energia":"corporal";
         const rd=tick.id==="sangramento"?0:type==="enemy"?Number(actor.rd)||0:characterDamageReductionFor(actor,damageType);
-        conditionDamage(actor,type,Math.max(0,roll.total-rd),tick.label);
+        conditionDamage(type==="enemy"?combatModel(type,id):actor,type,Math.max(0,roll.total-rd),tick.label);
         addRollChatMessage(tick.label+" • "+actor.name,formula,roll.total,enemyRollDetail(roll));
     }
 }
@@ -6414,7 +6429,7 @@ function deliverCounter(counter){
     const base=type==="enemy"?String(weapon.damage).replace(/corpo/gi,conditionAttribute(actor,"corpo",Number(actor.corpo)||0)):resolveCharacterFormula(weapon.damage,actor);
     const extra=(roll.critical?2:0)+(conditionStacks(target,"vulneravel")?1:0);
     const damage=rollDiceExpression(extra?addEnemyDamageDice(base,extra):base);
-    if(damage)conditionDamage(target,targetType,Math.max(0,damage.total-(targetType==="enemy"?Number(target.rd)||0:characterDamageReductionFor(target,weapon.damageType))),"Contra-golpe");
+    if(damage)conditionDamage(combatModel(targetType,counter.targetId)||target,targetType,Math.max(0,damage.total-(targetType==="enemy"?Number(target.rd)||0:characterDamageReductionFor(target,weapon.damageType))),"Contra-golpe");
 }
 function ampararDamage(actor,damage){
     return damage>0&&spendPreparedReaction(actor,"reacao-amparar")?Math.floor(damage/2):damage;
@@ -10275,7 +10290,7 @@ function applyPendingAttackToTarget(
     }
 
     if(pendingAttackApplication.attackerEnemyId&&!pendingAttackApplication.protectedCostPaid){
-        const protectedTarget=(targetCharacter.conditions||[]).some(condition=>normalizeEnemyAbilityId(typeof condition==="string"?condition:condition.id||condition.name)==="protegido");
+        const protectedTarget=(targetCharacter.conditions||[]).some(condition=>normalizeEnemyAbilityId(typeof condition==="string"?condition:condition.id||condition.name)==="protegido"&&!condition.pairId);
         if(protectedTarget){
             const attacker=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(pendingAttackApplication.attackerEnemyId));
             const currentPA=Math.max(0,Number(attacker?.status?.paAtual??attacker?.paAtual??attacker?.pa)||0);
