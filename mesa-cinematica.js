@@ -31,6 +31,7 @@ function tokenPlayerModel(entry){
         body:remote?.body||vitals?.body||base.body,
         bodyMaximums:remote?.bodyMaximums||vitals?.bodyMaximums||base.bodyMaximums,
         bodyState:remote?.bodyState||vitals?.bodyState||base.bodyState,
+        conditions:remote?.conditions||base.conditions,
         onlineVitals:vitals,
         lifeMode:remote?.lifeMode||vitals?.lifeMode||base.lifeMode,
         heart:remote?.heart||vitals?.heart||base.heart
