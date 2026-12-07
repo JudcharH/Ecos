@@ -6448,7 +6448,7 @@ function finishPreparedCounter(context){
     deliverCounter(counter);
 }
 function openPreparedReactions(actor,enemy=false){
-    if(!actor)return;
+    if(!actor||(currentTableRole==="player"&&conditionStacks(actor,"controlado")))return;
     const available=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
     const weapons=counterWeapons(actor,enemy);
     const picker=weapons.length?'<label>Ataque do Contra-golpe<select id="preparedCounterWeapon">'+weapons.map((w,i)=>'<option value="'+i+'">'+escapeTableHTML(w.name)+'</option>').join("")+'</select></label>':"";
@@ -6456,6 +6456,7 @@ function openPreparedReactions(actor,enemy=false){
         '<button class="table-panel-card" data-prepare-reaction="'+index+'" '+(available<1||(item.id==='reacao-contra-golpe'&&!weapons.length)?'disabled':'')+'><strong>'+item.name+' · '+conditionStacks(actor,item.id)+' preparada(s)</strong><p>'+item.description+'</p></button>'
     ).join(""));
     document.querySelectorAll("[data-prepare-reaction]").forEach(button=>button.onclick=()=>{
+        if(enemy)actor=combatModel("enemy",actor.enemyId||actor.id)||actor;
         const pa=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
         if(pa<1)return;
         const reaction=combatReactions[Number(button.dataset.prepareReaction)];
@@ -12706,6 +12707,7 @@ function bodyDamageParts(target,type){
 function applyDamageAmountToBodyPart(current,remaining){return Math.min(Math.max(0,Number(current)||0),Math.max(0,Number(remaining)||0));}
 function startBodyDamageDistribution(type,target,originalDamage,damageReduction){
     const reducedDamage=ampararDamage(target,Math.max(0,originalDamage-damageReduction)),temporaryBefore=type==="player"?Math.max(0,Number(target.body?.temporaryPV)||0,Number(target.status?.pvTemp)||0):0,temporaryAbsorbed=Math.min(temporaryBefore,reducedDamage);
+    saveConditionModel(target,type);
     pendingBodyDamageApplication={type,targetId:type==="player"?target.id:(target.enemyId||target.id),messageId:pendingDamageApplication.messageId,attackName:pendingDamageApplication.attackName,originalDamage,damageReduction,reducedDamage,temporaryBefore,temporaryAbsorbed,remaining:reducedDamage-temporaryAbsorbed,allocations:{}};
     cancelDamageTargetSelection();
     if(type==="player"&&Math.max(0,Number(target.body?.chest)||0)<=0){applyPendingDamageToHeart();finishBodyDamageDistribution();return;}
