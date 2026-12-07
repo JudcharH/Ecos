@@ -62,7 +62,7 @@ function projectSheet(c){
         defense:{total:integer(c.defense?.total??status.defense)},
         combatPressure:integer(c.combatPressure),
         status:Object.fromEntries(["pvAtual","pvMax","pmAtual","pmMax","paAtual","paMax","defense","rd","pvTemp"].map(key=>[key,integer(status[key])])),
-        conditions:(Array.isArray(c.conditions)?c.conditions:[]).slice(0,40).map(v=>str(typeof v==="string"?v:v?.name||v?.id)).filter(Boolean),
+        conditions:(Array.isArray(c.conditions)?c.conditions:[]).slice(0,40).map(v=>typeof v==="string"?str(v):{id:str(v?.id),name:str(v?.name),stacks:Math.max(1,integer(v?.stacks,100)),source:str(v?.source),locked:!!v?.locked,pairId:str(v?.pairId),partnerType:str(v?.partnerType),partnerId:str(v?.partnerId),weapons:(Array.isArray(v?.weapons)?v.weapons:[]).slice(0,100).map(w=>({name:str(w.name),damage:str(w.damage),skill:str(w.skill),damageType:str(w.damageType)}))}).filter(Boolean),
         skills:skills.slice(0,50).map(v=>({name:str(v?.name||v?.id),training:str(v?.training||v?.treino,24),bonus:integer(v?.bonus,100),penalty:integer(v?.penalty??v?.penalidade,100)})),
         attacks:attacks.slice(0,30).map(v=>({
             name:str(v?.name),attack:str(v?.attack||v?.roll,100),damage:str(v?.damage||v?.dano,100),
@@ -131,7 +131,7 @@ function projectCombat(combat={},rollMessages=[]){
         }:combat.onlineAttack||null,
         onlineDamage:receipt?{
             id:str(receipt.id),target:str(receipt.target),name:str(receipt.name),hit:receipt.hit===true,
-            damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
+            spentDodge:!!receipt.spentDodge,spentCounter:!!receipt.spentCounter,damageType:str(receipt.damageType),damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
             outgoing:receipt.outgoing===true,landed:receipt.landed===true,
             attackTotal:integer(receipt.attackTotal),rolledDamage:integer(receipt.rolledDamage)
         }:null,
@@ -221,7 +221,7 @@ function applyCommand(s,uid,command){
     if(command.kind==="strike"){
         const key=turnKey(c),sheet=getSheet(id);
         const used=c.onlineStrikeLog?.key===key?c.onlineStrikeLog.nonces:[];
-        if(!sheet||!key||key!==command.key||c.turnOrder?.[c.currentTurnIndex]?.characterId!==id||
+        if(!sheet||conditionStacks(sheet,"controlado")||!key||key!==command.key||c.turnOrder?.[c.currentTurnIndex]?.characterId!==id||
             c.pendingAttack?.active||c.pendingEnemyAttack?.active||c.damageContext?.active||isWaiting(c)||used.includes(command.nonce)||used.length>=100||
             pendingAttackApplication||pendingDamageApplication||pendingBodyDamageApplication)return false;
         const target=(currentTableCampaign.enemies||[]).find(v=>String(v.enemyId||v.id)===command.target);
@@ -237,6 +237,7 @@ function applyCommand(s,uid,command){
         c.onlineDamage.acked=true;
         if(request?.id===command.key)delete request.onlineCounter;
         saveTableCampaign();
+        if(request?.id===command.key)finishPreparedCounter(request);
         if(counter){
             const sheet=getSheet(id),target=(currentTableCampaign.enemies||[]).find(v=>String(v.enemyId||v.id)===String(counter.enemyId));
             const strike=sheet&&sheet.status.pvAtual>0&&prepareStrike(sheet,counter.index,target);
@@ -257,13 +258,18 @@ function applyCommand(s,uid,command){
             request.onlineCounter={index:counterIndex,enemyId:request.attackerEnemyId};
         }
         const defense=Math.max(0,sheet.defense.total-sheet.combatPressure);
-        const finalDefense=defense+(type==="dodge"?Math.max(0,Number(rollDodgeReadiness(sheet)?.total)||0):0);
+        const snapshot={...sheet,conditions:structuredClone(sheet.conditions||[])};
+        const dodge=!request.desprevenido&&spendPreparedReaction(snapshot,"reacao-esquiva");
+        const prepared=takeCounter(snapshot,request,"player");
+        request.preparedCounter=prepared?{...prepared,actorId:id}:null;
+        request.spentDodge=dodge;
+        const finalDefense=defense+(dodge?5:0)+(type==="dodge"?Math.max(0,Number(rollDodgeReadiness(sheet)?.total)||0):0);
         const blockBonus=type==="block"?integer(sheet.attributes.vig):0,paCost=type==="guard"?0:1;
         Object.assign(request,{active:false,resolved:true,hit:Number(request.attackResult)>=finalDefense,
             reaction:{type,finalDefense,baseDefense:defense,reactionRD:blockBonus,blockBonus,paCost}});
         markAttackMessageAsApplied(request);
         if(request.hit)c.damageContext={active:true,consumed:false,attackRequestId:request.id,targetCharacterId:id,reaction:type};
-        else c.onlineDamage={id:request.id,target:id,name:request.attackName,hit:false,damage:0,blockBonus,paCost,acked:false};
+        else c.onlineDamage={id:request.id,target:id,name:request.attackName,hit:false,damage:0,spentDodge:dodge,spentCounter:!!prepared,blockBonus,paCost,acked:false};
         saveTableCampaign();
         return true;
     }
@@ -276,7 +282,7 @@ function applyCommand(s,uid,command){
         finalizeInitiativeIfReady();
         return true;
     }
-    if(command.kind==="pass"&&turnKey(c)&&turnKey(c)===command.key&&c.turnOrder?.[c.currentTurnIndex]?.characterId===id&&!c.pendingAttack?.active&&!c.pendingEnemyAttack?.active&&(!c.onlineDamage||c.onlineDamage.acked)){
+    if(command.kind==="pass"&&!conditionStacks(getSheet(id),"controlado")&&turnKey(c)&&turnKey(c)===command.key&&c.turnOrder?.[c.currentTurnIndex]?.characterId===id&&!c.pendingAttack?.active&&!c.pendingEnemyAttack?.active&&(!c.onlineDamage||c.onlineDamage.acked)){
         passCurrentCombatTurn();
         return true;
     }
@@ -299,13 +305,16 @@ function launchStrike(id,sheet,target,strike,nonce,cost,counter=false){
     const skill=sheet.skills.find(v=>normalizeEnemyAbilityId(v.name)===normalizeEnemyAbilityId(attack.skill));
     const ranged=normalizeEnemyAbilityId(attack.skill)==="pontaria";
     const roll=rollCharacterTrainedTest(/^(?:0|1d4|1d8|1d12)$/.test(skill?.training)?skill.training:"0",
-        integer(sheet.attributes[ranged?"foco":"corpo"],100)+(skill?.bonus||0)-(skill?.penalty||0));
+        conditionAttribute(sheet,ranged?"foco":"corpo",integer(sheet.attributes[ranged?"foco":"corpo"],100))+(skill?.bonus||0)-(skill?.penalty||0)-conditionSkillPenalty(sheet,attack.skill));
     if(!roll)return;
     const name=counter?"Contra-ataque • "+attack.name:attack.name;
     addRollChatMessage(`Ataque online • ${name} • ${sheet.name}`,roll.formula,roll.total,enemyRollDetail(roll),{rollKind:"attack",attackName:name,applied:false});
     pendingAttackApplication={messageId:currentTableCampaign.chatMessages?.at(-1)?.id,attackName:name,attackResult:roll.total,attackerCharacterId:id,attackerName:sheet.name,attackSkill:attack.skill,
         onlineStrike:{nonce,formula:roll.critical?addEnemyDamageDice(formula,2):formula,cost,ignoreRD:attack.ignoreRD}};
-    resolveAttackAgainstEnemy(target);
+    const recipient=protectionTarget("enemy",target);
+    if(recipient?.type==="enemy")resolveAttackAgainstEnemy(recipient.entity);
+    else if(recipient?.entity)applyPendingAttackToTarget("player",recipient.entity);
+    else resolveAttackAgainstEnemy(target);
 }
 function chooseStrike(index,kind){
     if(currentTableRole!=="player"||!currentTableCampaign?.sharedGuest)return false;
@@ -325,6 +334,15 @@ function chooseStrike(index,kind){
             status("Ataque enviado • aguardando resolução do mestre");
         }catch(error){status("Não foi possível enviar o ataque.");console.error(error?.code);}
     })();
+    return true;
+}
+function controlledStrike(id,index,targetId){
+    const sheet=getSheet(id),c=currentTableCampaign?.combat;
+    const target=currentTableCampaign?.enemies?.find(e=>String(e.enemyId||e.id)===String(targetId));
+    if(!scope?.owner||!sheet||!conditionStacks(sheet,"controlado")||c?.pendingAttack?.active||c?.pendingEnemyAttack?.active||c?.damageContext?.active||isWaiting(c))return false;
+    const strike=prepareStrike(sheet,index,target);
+    if(!strike||sheet.status.paAtual<1+strike.attack.extraPA)return false;
+    launchStrike(id,sheet,target,strike,crypto.randomUUID(),1+strike.attack.extraPA);
     return true;
 }
 function finishStrike(request){
@@ -361,7 +379,7 @@ function queueDamage(entry,data){
     const c=currentTableCampaign?.combat,request=c?.pendingAttack;
     if(!scope?.owner||!entry?.onlinePresence||!request?.onlineTarget||request.active||!request.hit||request.targetCharacterId!==entry.characterId||isWaiting(c)||c.damageContext?.consumed)return false;
     c.onlineDamage={id:request.id,target:entry.characterId,name:request.attackName,hit:true,damage:integer(data.damage),
-        blockBonus:request.reaction?.blockBonus||0,paCost:request.reaction?.paCost||0,acked:false};
+        spentDodge:!!request.spentDodge,spentCounter:!!request.preparedCounter,damageType:data.damageType||"impacto",blockBonus:request.reaction?.blockBonus||0,paCost:request.reaction?.paCost||0,acked:false};
     if(c.damageContext){c.damageContext.consumed=true;c.damageContext.active=false;}
     return true;
 }
@@ -370,7 +388,9 @@ function applyReceipt(character,receipt,rd){
     if(seen.includes(receipt.id))return false;
     const status=character.status;
     status.paAtual=Math.max(0,integer(status.paAtual)-receipt.paCost);
-    const damage=Math.max(0,receipt.damage-rd-receipt.blockBonus);
+    if(receipt.spentDodge)spendPreparedReaction(character,"reacao-esquiva");
+    if(receipt.spentCounter)takeCounter(character,{},"player");
+    const damage=ampararDamage(character,Math.max(0,receipt.damage-rd-receipt.blockBonus));
     const absorbed=Math.min(Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV)),damage);
     const remaining=damage-absorbed,before=integer(status.pvAtual);
     status.pvTemp=Math.max(0,Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV))-absorbed);
@@ -423,7 +443,7 @@ async function receiveCombat(s){
         const character=currentTableCharacter;
         if(!character)return;
         ensureCharacterHeart(character);
-        if(applyReceipt(character,receipt,characterDamageReductionFor(character,"impacto"))){
+        if(applyReceipt(character,receipt,characterDamageReductionFor(character,receipt.damageType||"impacto"))){
             if(character.heart.current<=0)markCharacterDead(character);
             if(!saveDamagedCharacter(character))throw new Error("Não foi possível salvar a ficha.");
             document.dispatchEvent(new CustomEvent("eco:v3-render"));
@@ -768,12 +788,13 @@ async function saveRemoteSheet(character){
     try{
         const id=String(character.id||"").replace(/^eco-player-/,"");
         if(!id)return false;
-        const sheet=projectSheet({...character,updatedAt:Date.now()}),ref=s.api.doc(s.db,"ecoCampaigns",s.sharedId,"characters",String(character.id));
-        const presence=s.roster.find(entry=>String(entry.characterId)===String(character.id));
+        const presence=s.roster.find(entry=>String(entry.characterId)===String(character.id)||"eco-player-"+entry.uid===String(character.id));
+        const canonicalId=String(s.sheets.get(String(character.id))?.id||presence?.characterId||character.id);
+        const sheet=projectSheet({...character,id:canonicalId,updatedAt:Date.now()}),ref=s.api.doc(s.db,"ecoCampaigns",s.sharedId,"characters",canonicalId);
         const uid=String(presence?.uid||id);
         s.sheets.set("eco-player-"+uid,sheet);
         s.sheets.set(String(character.id),sheet);
-        await s.api.setDoc(ref,{characterId:String(character.id),controllerUid:uid,sheet:JSON.stringify({...sheet,photo:asset(sheet.photo)}),position:pos(presence?.position),updatedAt:sheet.updatedAt},{merge:true});
+        await s.api.setDoc(ref,{characterId:canonicalId,controllerUid:uid,sheet:JSON.stringify({...sheet,photo:asset(sheet.photo)}),position:pos(presence?.position),updatedAt:sheet.updatedAt},{merge:true});
         // A ficha canônica e as barras de PV usam o mesmo snapshot da campanha.
         sync();
         document.dispatchEvent(new Event("eco:sheet"));
@@ -809,6 +830,6 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
+window.ECO_ONLINE_TABLE={controlledStrike,resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 window.ECO_ONLINE_TABLE.ownRollAlias=()=>scope&&!scope.owner&&scope.localId===currentTableCampaign?.id?"eco-player-"+scope.uid:null;
 })();

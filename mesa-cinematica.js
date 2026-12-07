@@ -31,6 +31,7 @@ function tokenPlayerModel(entry){
         body:remote?.body||vitals?.body||base.body,
         bodyMaximums:remote?.bodyMaximums||vitals?.bodyMaximums||base.bodyMaximums,
         bodyState:remote?.bodyState||vitals?.bodyState||base.bodyState,
+        conditions:remote?.conditions||base.conditions,
         onlineVitals:vitals,
         lifeMode:remote?.lifeMode||vitals?.lifeMode||base.lifeMode,
         heart:remote?.heart||vitals?.heart||base.heart
@@ -164,6 +165,26 @@ function focusMasterStage(){
    const cmd=e.target.closest("[data-wheel-action]")?.dataset.wheelAction;
    if(cmd){masterWheel=false;focusMasterStage();if(cmd==="back")document.getElementById("leaveTable")?.click();else handleMenuAction(cmd);return}
    const action=e.target.closest("button")?.dataset.camera;if(!action)return;
+   if(action==="control"){
+       const id=e.target.closest("button").dataset.actor;
+       const actor=combatModel("player",id);
+       if(!conditionStacks(actor,"controlado"))return;
+       const enemies=currentTableCampaign.enemies||[];
+       openTablePanel("CONTROLADO",actor.name,'<label>Alvo<select id="controlledTarget">'+enemies.map((t,i)=>'<option value="'+i+'">'+esc(t.name)+'</option>').join("")+'</select></label>'+((actor.attacks||[]).map((a,i)=>a.isHealing?"":'<button data-controlled-strike="'+i+'">'+esc(a.name)+'</button>').join("")));
+       document.querySelectorAll("[data-controlled-strike]").forEach(b=>b.onclick=()=>{
+           const target=enemies[Number(document.getElementById("controlledTarget").value)],index=Number(b.dataset.controlledStrike);
+           if(!target)return;
+           closeCurrentPanel();
+           if(!getLiveCharacter(id)){window.ECO_ONLINE_TABLE?.controlledStrike(id,index,target.enemyId||target.id);return;}
+           currentTableCharacter=actor;
+           const before=currentTableCampaign.chatMessages?.at(-1)?.id;
+           rollQuickAttack(index,"attack");
+           const msg=currentTableCampaign.chatMessages?.at(-1);
+           if(msg&&msg.id!==before&&msg.rollKind==="attack"){startAttackTargetSelection(msg.id);applyPendingAttackToTarget("enemy",target);}
+       });
+       return;
+   }
+   if(action==="reaction"){openPreparedReactions(masterControlledEnemy(),true);return}
    if(action==="wheel"){masterWheel=!masterWheel;focusMasterStage();return}
    if(action==="defense"){openTablePanel("DEFESA","Defesa na cena",'<div class="table-panel-card">'+esc(e.target.closest("button").textContent)+'</div>');return}
    if(action==="hp"){editThreatHP(masterControlledEnemy());return}
@@ -175,7 +196,7 @@ function focusMasterStage(){
  const m=viewed||(masterCamera.side==="enemy"?creatures[masterPreviewIndex]:null),s=m?.status||{},v=m?.onlineVitals||{};
  const human=m?.isHuman||/human/i.test([m?.type,m?.category,m?.kind].join(" "));
  const temp=Number(s.pvTemp??v.pvTemp)||0,hp=temp?"TEMP "+temp:(s.pvAtual??m?.pvAtual??m?.pv??"—");
- nav.innerHTML='<button data-camera="cycle" aria-label="Alternar visão">↻</button><b class="read-pv">PV '+esc(hp)+'</b><b class="read-pa">PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+((human||masterCamera.side==="player")?'<b class="read-pm">PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button class="shield" data-camera="defense">♢ DEF '+esc(v.defense??m?.defense?.total??m?.defense??"—")+'</button><button data-camera="flip">Inverter lado</button>';
+ nav.innerHTML='<button data-camera="cycle" aria-label="Alternar visão">↻</button><b class="read-pv">PV '+esc(hp)+'</b><b class="read-pa">PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+(masterCamera.side==='player'&&conditionStacks(m,"controlado")?'<button data-camera="control" data-actor="'+esc(m.characterId||m.id)+'">Controlar</button>':'')+(masterCamera.side==='enemy'&&m?'<button data-camera="reaction">Reação</button>':'')+((human||masterCamera.side==="player")?'<b class="read-pm">PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+'<button class="shield" data-camera="defense">♢ DEF '+esc(v.defense??m?.defense?.total??m?.defense??"—")+'</button><button data-camera="flip">Inverter lado</button>';
  if(masterCamera.side==="enemy"&&m){const cell=nav.querySelector("b"),stack=document.createElement("div");stack.className="master-hp-stack";stack.innerHTML='<button data-camera="hp">PV '+esc(m.lifeMode==="body"?bodyDamageParts(m,"enemy").reduce((n,p)=>n+p.current,0):hp)+'</button><i data-eco-anchor hidden></i>';cell.replaceWith(stack);window.ECO_THREAT_AI?.mount(stack,m,focusMasterStage);}
  nav.insertAdjacentHTML("beforeend",'<button data-camera="wheel">Menu</button>'+(masterWheel?masterWheelHtml():""));
  scheduleResultRender();
@@ -360,9 +381,9 @@ function openCinematicAssimilations(character){
 function openCinematicPlayerConditions(character){
     character=liveCharacter(character?.id||character?.characterId)||character;if(!character)return;
     const conditions=Array.isArray(character.conditions)?character.conditions:[];
-    openTablePanel("ESTADO",`Condições • ${character.name||"Personagem"}`,`<button id="cinematicPlayerAddCondition" class="primary-button full-button">＋ Adicionar condição</button><div class="table-panel-list">${conditions.map((item,index)=>`<div class="table-panel-card"><h3>${esc(typeof item==="string"?item:item.name||"Condição")}</h3><button type="button" class="secondary-button cinematic-player-remove-condition" data-index="${index}" ${typeof item==="object"&&item.locked?"disabled":""}>${typeof item==="object"&&item.locked?"Vinculada":"Remover"}</button></div>`).join("")||"<p>Nenhuma condição ativa.</p>"}</div>`);
-    document.getElementById("cinematicPlayerAddCondition")?.addEventListener("click",()=>{openTablePanel("ESTADO","Adicionar condição",`<div class="table-panel-list">${ENEMY_CONDITION_CATALOG.map(item=>`<button type="button" class="table-panel-card cinematic-player-condition-choice" data-condition="${esc(item.id)}" style="width:100%;text-align:left"><h3>${esc(item.icon||"")} ${esc(item.name)}</h3><p>${esc(item.description||"")}</p></button>`).join("")}</div>`);document.querySelectorAll(".cinematic-player-condition-choice").forEach(button=>button.onclick=()=>{const definition=ENEMY_CONDITION_CATALOG.find(item=>item.id===button.dataset.condition);if(!definition)return;character.conditions=Array.isArray(character.conditions)?character.conditions:[];const existing=character.conditions.find(item=>normalizeEnemyAbilityId(typeof item==="string"?item:item.id||item.name)===definition.id);if(existing&&definition.stackable&&typeof existing==="object")existing.stacks=Math.max(1,Number(existing.stacks)||1)+1;else if(!existing)character.conditions.push({...definition,stacks:1});saveDamagedCharacter(character);openCinematicPlayerConditions(character);renderHud()})});
-    document.querySelectorAll(".cinematic-player-remove-condition").forEach(button=>button.onclick=()=>{const condition=character.conditions[Number(button.dataset.index)];if(typeof condition==="object"&&condition.locked)return;character.conditions.splice(Number(button.dataset.index),1);saveDamagedCharacter(character);openCinematicPlayerConditions(character);renderHud()});
+    openTablePanel("ESTADO",`Condições • ${character.name||"Personagem"}`,`<button id="cinematicPlayerAddCondition" class="primary-button full-button">＋ Adicionar condição</button><div class="table-panel-list">${conditions.map((item,index)=>`<div class="table-panel-card"><h3>${esc(typeof item==="string"?item:item.name||"Condição")}${item?.stacks>1?" ×"+Number(item.stacks):""}</h3><button type="button" class="secondary-button cinematic-player-remove-condition" data-index="${index}" ${typeof item==="object"&&item.locked?"disabled":""}>${typeof item==="object"&&item.locked?"Vinculada":"Remover"}</button></div>`).join("")||"<p>Nenhuma condição ativa.</p>"}</div>`);
+    document.getElementById("cinematicPlayerAddCondition")?.addEventListener("click",()=>{openTablePanel("ESTADO","Adicionar condição",`<div class="table-panel-list">${ENEMY_CONDITION_CATALOG.map(item=>`<button type="button" class="table-panel-card cinematic-player-condition-choice" data-condition="${esc(item.id)}" style="width:100%;text-align:left"><h3>${esc(item.icon||"")} ${esc(item.name)}</h3><p>${esc(item.description||"")}</p></button>`).join("")}</div>`);document.querySelectorAll(".cinematic-player-condition-choice").forEach(button=>button.onclick=()=>{const definition=ENEMY_CONDITION_CATALOG.find(item=>item.id===button.dataset.condition);if(!definition)return;if(["protetor","protegido"].includes(definition.id)){chooseProtection(character,"player",definition.id);return;}appendTableCondition(character,definition);saveDamagedCharacter(character);openCinematicPlayerConditions(character);renderHud()})});
+    document.querySelectorAll(".cinematic-player-remove-condition").forEach(button=>button.onclick=()=>{const condition=character.conditions[Number(button.dataset.index)];if(typeof condition==="object"&&condition.locked)return;unlinkProtection(condition);character.conditions.splice(Number(button.dataset.index),1);saveDamagedCharacter(character);openCinematicPlayerConditions(character);renderHud()});
 }
 function rollCinematicPlayer(index,type){
     rollQuickAttack(index,type);

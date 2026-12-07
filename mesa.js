@@ -1509,7 +1509,7 @@ function tableSceneForMode(mode=activeTableSceneMode()){const online=window.ECO_
 function setTableSceneForMode(mode,value){currentTableCampaign.sceneBackgrounds=currentTableCampaign.sceneBackgrounds||{};currentTableCampaign.sceneBackgrounds[mode]=value;if(mode==="combat")currentTableCampaign.scene=value}
 
 const CHARACTER_RD_TYPES=["mundana","balistico","perfuracao","corte","impacto","fogo","sangue","energia","morte","conhecimento","medo"];
-const MUNDANE_DAMAGE_TYPES=new Set(["balistico","perfuracao","corte","impacto"]);
+const MUNDANE_DAMAGE_TYPES=new Set(["corporal","balistico","perfuracao","corte","impacto"]);
 function normalizeTableDamageType(value){
     const normalized=String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
     if(normalized.includes("bal"))return "balistico";
@@ -3246,6 +3246,7 @@ function rollQuickAttack(
     }
 
 
+    if(currentTableRole==="player"&&conditionStacks(currentTableCharacter,"controlado")){addLocalAttackNotice("O mestre controla esta ficha enquanto durar Controlado.");return;}
     const isHealingTest=type === "healing-test";
     const isHealing=type === "healing";
     let formula = type === "damage"
@@ -3263,6 +3264,7 @@ function rollQuickAttack(
             : String(formula).replace(/\bFoco\b/gi,"Corpo");
         if(type==="attack"){
             formula=includeQuickAttackTraining(formula,currentTableCharacter,attack);
+            const penalty=conditionSkillPenalty(currentTableCharacter,skill);if(penalty)formula+=" - "+penalty;
             if(skill==="luta"&&characterHasCombatAbility(currentTableCharacter,"combatador"))formula=`(${formula}) + 2`;
             if(skill==="pontaria"&&characterHasCombatAbility(currentTableCharacter,"disparo-surpresa"))formula=`(${formula}) + 5`;
         }
@@ -4587,7 +4589,21 @@ function triggerPlayerAttackOpportunities(enemy,fromPosition,toPosition){
 =              SALVAR CAMPANHA
 ==========================================================*/
 
+function syncThreatLifeConditions(enemy){
+    const hp=enemy.lifeMode==="body"?enemy.body?.chest:enemy.status?.pvAtual;
+    if(hp==null)return;
+    const source="eco-threat-death",conditions=enemy.conditions||[];
+    if(Number(hp)>0){
+        if(conditions.some(c=>c?.source===source))enemy.conditions=conditions.filter(c=>c?.source!==source||c.id==="paralisia");
+        return;
+    }
+    if(conditions.some(c=>c?.source===source&&c.id==="morrendo"))return;
+    enemy.conditions=conditions;
+    for(const [id,name] of [["morrendo","Morrendo"],["paralisia","Paralisia"],["sangramento","Sangramento"]])
+        conditions.push({id,name,source,locked:id!=="paralisia"});
+}
 function saveTableCampaign(){
+    for(const enemy of currentTableCampaign?.enemies||[])syncThreatLifeConditions(enemy);
 
     const index =
         tableCampaigns.findIndex(
@@ -4844,6 +4860,27 @@ function canPassCurrentTurn(){
 =              PASSAR TURNO
 ==========================================================*/
 
+function skipParalyzedTurns(combat){
+    while(!combat.waitingNextRound && combat.turnOrder?.length){
+        const turn=combat.turnOrder[combat.currentTurnIndex];
+        if(!turn)break;
+        const enemy=turn.type==="enemy";
+        const id=turn.characterId||turn.enemyId||turn.id;
+        const actor=enemy?(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(id)):getLiveCharacter(id)||window.ECO_ONLINE_TABLE?.targetModel(id);
+        if(!actor||!(conditionStacks(actor,"paralisia")||conditionStacks(actor,"paralisia-total")))break;
+        actor.conditions=actor.conditions.filter(item=>!["paralisia","paralisia-total"].includes(normalizeEnemyAbilityId(typeof item==="string"?item:item.id||item.name)));
+        if(!enemy){
+            if(!getLiveCharacter(id))window.ECO_ONLINE_TABLE.saveRemoteSheet({...actor,__ecoRemote:true});
+            else saveDamagedCharacter(actor);
+        }
+        saveTableCampaign();
+        tickTurnConditions(turn);
+        combat=currentTableCampaign.combat;
+        if(combat.currentTurnIndex+1>=combat.turnOrder.length)combat.waitingNextRound=true;
+        else combat.currentTurnIndex++;
+    }
+    return combat;
+}
 function passCurrentCombatTurn(){
 
     refreshCurrentTableCampaign();
@@ -4854,7 +4891,7 @@ function passCurrentCombatTurn(){
     }
 
 
-    const combat =
+    let combat =
         currentTableCampaign
             ?.combat;
 
@@ -4887,14 +4924,9 @@ function passCurrentCombatTurn(){
     const currentParticipant =
         getCurrentTurnParticipant();
 
-    if(currentParticipant?.type==="player"&&window.ECO_SHEET_V3){
-        const bleedingCharacter=getLiveCharacter(currentParticipant.characterId);
-        if(bleedingCharacter&&(bleedingCharacter.conditions||[]).some(condition=>normalizeEnemyAbilityId(typeof condition==="string"?condition:condition.id||condition.name)==="morrendo")){
-            const lost=window.ECO_SHEET_V3.applyBleeding(bleedingCharacter,1);
-            if(lost>0)addSystemChatMessage(`${bleedingCharacter.name} sofreu ${lost} de dano de Sangramento no Coração.`);
-        }
-    }
-
+    if(combat.waitingNextRound)return;
+    tickTurnConditions(currentParticipant);
+    combat=currentTableCampaign.combat;
 
     const nextIndex =
         Number(
@@ -4951,7 +4983,8 @@ function passCurrentCombatTurn(){
     combat.updatedAt =
         Date.now();
 
-    const incomingParticipant=combat.turnOrder[nextIndex];
+    combat=skipParalyzedTurns(combat);
+    const incomingParticipant=combat.waitingNextRound?null:combat.turnOrder[combat.currentTurnIndex];
     if(incomingParticipant?.type==="enemy"){
         const incomingEnemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(incomingParticipant.enemyId||incomingParticipant.id));
         if(incomingEnemy) incomingEnemy.combatPressure=0;
@@ -6224,7 +6257,7 @@ function enemySkillData(enemy,name){
 }
 function enemyRollDetail(result){return (result.details||[]).map(part=>part.type==="dice"?`${part.formula} [${(part.rolls||[]).join(", ")}]`:String(part.value??"")).filter(Boolean).join(" + ");}
 function rollEnemyTrainedTest(enemy,name,attributeOverride=null){
-    const skill=enemySkillData(enemy,name),attribute=attributeOverride||enemySkillAttribute(name),attributeValue=Number(enemy[attribute]??enemy.attributes?.[attribute])||0,training=enemyTrainingDie(skill.rank),modifier=attributeValue+skill.bonus-skill.penalty;
+    const skill=enemySkillData(enemy,name),attribute=attributeOverride||enemySkillAttribute(name),attributeValue=conditionAttribute(enemy,attribute,Number(enemy[attribute]??enemy.attributes?.[attribute])||0),training=enemyTrainingDie(skill.rank),modifier=attributeValue+skill.bonus-skill.penalty-conditionSkillPenalty(enemy,name);
     const principal=rollDiceExpression("1d12");if(!principal)return null;
     const principalRoll=Number(principal.details?.find(part=>part.type==="dice")?.rolls?.[0])||Number(principal.total)||0,critical=principalRoll===12;
     const trainingCount=training==="0"?0:(critical?2:1),trainingSides=Number(training.replace("1d",""))||0,trainingFormula=trainingCount?`${trainingCount}d${trainingSides}`:"0",trainingResult=trainingCount?rollDiceExpression(trainingFormula):null,trainingTotal=Number(trainingResult?.total)||0,total=principalRoll+trainingTotal+modifier;
@@ -6248,37 +6281,248 @@ function rollEnemySkill(enemy,name,metadata={}){
     addRollChatMessage(label,result.formula,result.total,`${enemyRollDetail(result)}${result.critical?" • d12 principal = 12 • dado de treino adicional":""}`,{...metadata,enemyCritical:result.critical});
     return result;
 }
+function conditionStacks(actor,id){
+    return (actor?.conditions||[]).reduce((total,item)=>{
+        const key=normalizeEnemyAbilityId(typeof item==="string"?item:item?.id||item?.name);
+        return key===id?total+Math.max(1,Number(item.stacks)||1):total;
+    },0);
+}
+function conditionAttribute(actor,key,value){
+    let penalty=conditionStacks(actor,"enjoado")?1:0;
+    if(key==="corpo"){
+        if(conditionStacks(actor,"imobilizado"))penalty+=4;
+        if(conditionStacks(actor,"envenenamento"))penalty++;
+    }
+    if(key==="foco"&&conditionStacks(actor,"lento"))penalty+=4;
+    return Math.max(0,value-penalty);
+}
+function conditionSkillPenalty(actor,name){
+    const skill=normalizeEnemyAbilityId(name);
+    let penalty=0;
+    if(["percepcao","pontaria"].includes(skill)&&conditionStacks(actor,"cego"))penalty+=5;
+    if(skill==="percepcao"&&conditionStacks(actor,"surdo"))penalty+=5;
+    if(skill==="vontade"&&conditionStacks(actor,"traumatizado"))penalty+=5;
+    if(["percepcao","presteza"].includes(skill)&&conditionStacks(actor,"penumbra"))penalty+=3;
+    return penalty;
+}
+function saveConditionModel(actor,type){
+    if(type==="enemy")saveTableCampaign();
+    else if(getLiveCharacter(actor.id))saveDamagedCharacter(actor);
+    else window.ECO_ONLINE_TABLE?.saveRemoteSheet({...actor,__ecoRemote:true});
+}
+function unlinkProtection(condition){
+    if(!condition?.pairId)return;
+    const partner=combatModel(condition.partnerType,condition.partnerId);
+    if(!partner)return;
+    partner.conditions=(partner.conditions||[]).filter(item=>item?.pairId!==condition.pairId);
+    saveConditionModel(partner,condition.partnerType);
+}
+function chooseProtection(actor,type,role,pay=null){
+    const id=actor.enemyId||actor.id;
+    const options=[...(currentTableCampaign.players||[]).map(entry=>({type:"player",id:entry.characterId,name:entry.name})),...(currentTableCampaign.enemies||[]).map(entry=>({type:"enemy",id:entry.enemyId||entry.id,name:entry.name}))].filter(entry=>(entry.type!==type||String(entry.id)!==String(id))&&combatModel(entry.type,entry.id));
+    openTablePanel("PROTEÇÃO",role==="protetor"?"Quem será protegido?":"Quem recebe o ataque?",options.map((entry,i)=>'<button class="table-panel-card" data-condition-partner="'+i+'">'+escapeTableHTML(entry.name)+'</button>').join("")||"<p>Adicione outro participante à cena.</p>");
+    document.querySelectorAll("[data-condition-partner]").forEach(button=>button.onclick=()=>{
+        const entry=options[Number(button.dataset.conditionPartner)],partner=combatModel(entry.type,entry.id);
+        if(!partner||(pay&&!pay()))return;
+        const pairId=crypto.randomUUID(),other=role==="protetor"?"protegido":"protetor";
+        for(const [self,kind,roleId,targetKind,targetId] of [[actor,type,role,entry.type,entry.id],[partner,entry.type,other,type,id]]){
+            for(const old of self.conditions||[])if(old?.pairId&&old.pairId!==pairId)unlinkProtection(old);
+            self.conditions=(self.conditions||[]).filter(c=>!c?.pairId);
+            self.conditions.push({id:roleId,name:roleId==="protetor"?"Protetor":"Protegido",pairId,partnerId:targetId,partnerType:targetKind});
+            saveConditionModel(self,kind);
+        }
+        closeCurrentPanel();renderCombatPositions();
+    });
+}
+function protectionTarget(type,entity){
+    const actor=combatModel(type,entity.characterId||entity.enemyId||entity.id);
+    const pair=actor?.conditions?.find(c=>c?.id==="protegido"&&c.pairId);
+    if(!pair)return null;
+    const partner=combatModel(pair.partnerType,pair.partnerId);
+    if(!partner?.conditions?.some(c=>c?.id==="protetor"&&c.pairId===pair.pairId))return null;
+    return {type:pair.partnerType,entity:pair.partnerType==="enemy"?partner:(currentTableCampaign.players||[]).find(p=>p.characterId===pair.partnerId)};
+}
+function combatModel(type,id){
+    if(type==="enemy")return (currentTableCampaign.enemies||[]).find(e=>String(e.enemyId||e.id)===String(id));
+    const remote=getLiveCharacter(id)||window.ECO_ONLINE_TABLE?.targetModel(id);
+    return remote;
+}
+function conditionDamage(actor,type,value,label){
+    if(value<=0)return;
+    if(type==="player"){
+        damageCharacterFromAbility(actor,value,label);
+        if(!getLiveCharacter(actor.id))window.ECO_ONLINE_TABLE?.saveRemoteSheet({...actor,__ecoRemote:true});
+        return;
+    }
+    actor.status||={};
+    if(actor.lifeMode==="body"){
+        let remaining=value;
+        for(const part of bodyDamageParts(actor,type)){
+            const loss=Math.min(remaining,part.current);
+            if(part.state.type==="prosthetic")part.state.currentPV=part.current-loss;
+            else actor.body[part.id]=part.current-loss;
+            remaining-=loss;
+            if(!remaining)break;
+        }
+        actor.status.pvAtual=bodyDamageParts(actor,type).reduce((sum,part)=>sum+part.current,0);
+    }else actor.status.pvAtual=Math.max(0,Number(actor.status.pvAtual??actor.pv)-value);
+    if(!actor.status.pvAtual)triggerEnemyLastBreath(actor);
+    saveTableCampaign();
+}
+function tickTurnConditions(participant){
+    if(!participant)return;
+    const type=participant.type,id=participant.characterId||participant.enemyId||participant.id;
+    let actor=combatModel(type,id);
+    if(!actor)return;
+    if(conditionStacks(actor,"confuso")){
+        const current=Number(actor.combatZone)||0;
+        actor.combatZone=current===0?1:current===3?2:current+(Math.random()<0.5?-1:1);
+        if(type==="enemy")saveTableCampaign();
+        else if(getLiveCharacter(id))saveDamagedCharacter(actor);
+        else window.ECO_ONLINE_TABLE.saveRemoteSheet({...actor,__ecoRemote:true});
+    }
+    const ticks=[["sangramento",1,6,"Sangramento"],["envenenamento",2,4,"Envenenamento"],["chamas",1,6,"Chamas"]];
+    const active=ticks.map(([id,dice,sides,label])=>({count:conditionStacks(actor,id)*dice,sides,label,id}));
+    for(const tick of active){
+        if(!tick.count)continue;
+        const formula=tick.count+"d"+tick.sides,roll=rollDiceExpression(formula);
+        if(!roll)continue;
+        if(type==="enemy")actor=combatModel(type,id);
+        const damageType=tick.id==="chamas"?"energia":"corporal";
+        const rd=tick.id==="sangramento"?0:type==="enemy"?Number(actor.rd)||0:characterDamageReductionFor(actor,damageType);
+        conditionDamage(type==="enemy"?combatModel(type,id):actor,type,Math.max(0,roll.total-rd),tick.label);
+        addRollChatMessage(tick.label+" • "+actor.name,formula,roll.total,enemyRollDetail(roll));
+    }
+}
+function counterWeapons(actor,enemy){
+    if(enemy)return [{name:"Ataque básico",damage:actor.basicAttack},{name:"Ataque forte",damage:actor.strongAttack},...(actor.dockStrikes||[]).map(a=>({name:a.name,damage:a.formula}))].filter(a=>a.damage);
+    return (actor.attacks||actor.quickAttacks||[]).filter(a=>!a.isHealing&&a.damage);
+}
+const combatReactions=[
+    {id:"reacao-esquiva",name:"Esquiva",description:"+5 Defesa contra um ataque."},
+    {id:"reacao-amparar",name:"Amparar",description:"Reduz à metade o dano após a RD."},
+    {id:"reacao-contra-golpe",name:"Contra-golpe",description:"Contra-ataca o agressor, que fica Desprevenido para esse ataque."}
+];
+function vulnerableDamage(actor,application){
+    if(!conditionStacks(actor,"vulneravel")||application.isRitual||application.vulnerableApplied)return;
+    const message=currentTableCampaign.chatMessages?.find(m=>m.id===application.messageId);
+    const die=String(message?.formula||application.formula||"").match(/\d*d(\d+)/i);
+    if(!die)return;
+    const bonus=rollDiceExpression("1d"+die[1]);
+    if(!bonus)return;
+    application.damage+=bonus.total;
+    application.vulnerableApplied=true;
+}
+function takeCounter(actor,request,type){
+    if(request.desprevenido||conditionStacks(actor,"desprevenido"))return null;
+    const charge=(actor.conditions||[]).find(item=>item?.id==="reacao-contra-golpe");
+    const weapon=charge?.weapons?.shift();
+    if(!weapon||!spendPreparedReaction(actor,"reacao-contra-golpe"))return null;
+    return {weapon,type,actorId:actor.enemyId||actor.id,targetType:request.attackerEnemyId?"enemy":"player",targetId:request.attackerEnemyId||request.attackerCharacterId};
+}
+function deliverCounter(counter){
+    if(!counter)return;
+    const {weapon,type,targetType}=counter;
+    const actor=combatModel(type,counter.actorId),target=combatModel(targetType,counter.targetId);
+    if(!actor||!target)return;
+    const skill=(Array.isArray(actor.skills)?actor.skills:[]).find(s=>normalizeEnemyAbilityId(s.name)===normalizeEnemyAbilityId(weapon.skill));
+    const attr=skill?.attribute||enemySkillAttribute(weapon.skill);
+    const roll=type==="enemy"?rollEnemyTrainedTest(actor,weapon.skill):rollCharacterTrainedTest(skill?.training||"0",conditionAttribute(actor,attr,Number(actor.attributes?.[attr])||0)+(Number(skill?.bonus)||0)-(Number(skill?.penalty)||0)-conditionSkillPenalty(actor,weapon.skill));
+    if(!roll)return;
+    const defense=Math.max(0,Number(target.defense?.total??target.defense??0)-(Number(target.combatPressure)||0));
+    addRollChatMessage("Contra-golpe • "+actor.name+" • "+weapon.name+" contra "+target.name+" (Desprevenido)",roll.formula,roll.total,enemyRollDetail(roll));
+    if(roll.total<defense)return;
+    const base=type==="enemy"?String(weapon.damage).replace(/corpo/gi,conditionAttribute(actor,"corpo",Number(actor.corpo)||0)):resolveCharacterFormula(weapon.damage,actor);
+    const extra=(roll.critical?2:0)+(conditionStacks(target,"vulneravel")?1:0);
+    const damage=rollDiceExpression(extra?addEnemyDamageDice(base,extra):base);
+    if(damage)conditionDamage(combatModel(targetType,counter.targetId)||target,targetType,Math.max(0,damage.total-(targetType==="enemy"?Number(target.rd)||0:characterDamageReductionFor(target,weapon.damageType))),"Contra-golpe");
+}
+function ampararDamage(actor,damage){
+    return damage>0&&spendPreparedReaction(actor,"reacao-amparar")?Math.floor(damage/2):damage;
+}
+function finishPreparedCounter(context){
+    if(!context?.preparedCounter)return;
+    const counter=context.preparedCounter;
+    delete context.preparedCounter;
+    saveTableCampaign();
+    deliverCounter(counter);
+}
+function openPreparedReactions(actor,enemy=false){
+    if(!actor||(currentTableRole==="player"&&conditionStacks(actor,"controlado")))return;
+    const available=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
+    const weapons=counterWeapons(actor,enemy);
+    const picker=weapons.length?'<label>Ataque do Contra-golpe<select id="preparedCounterWeapon">'+weapons.map((w,i)=>'<option value="'+i+'">'+escapeTableHTML(w.name)+'</option>').join("")+'</select></label>':"";
+    openTablePanel("REAÇÃO","Preparar reação · 1 PA",picker+combatReactions.map((item,index)=>
+        '<button class="table-panel-card" data-prepare-reaction="'+index+'" '+(available<1||(item.id==='reacao-contra-golpe'&&!weapons.length)?'disabled':'')+'><strong>'+item.name+' · '+conditionStacks(actor,item.id)+' preparada(s)</strong><p>'+item.description+'</p></button>'
+    ).join(""));
+    document.querySelectorAll("[data-prepare-reaction]").forEach(button=>button.onclick=()=>{
+        if(enemy)actor=combatModel("enemy",actor.enemyId||actor.id)||actor;
+        const pa=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
+        if(pa<1)return;
+        const reaction=combatReactions[Number(button.dataset.prepareReaction)];
+        actor.conditions||=[];
+        const entry=actor.conditions.find(item=>item?.id===reaction.id);
+        if(entry)entry.stacks=Math.max(1,Number(entry.stacks)||1)+1;
+        else actor.conditions.push({...reaction,stacks:1});
+        actor.status||={};
+        if(reaction.id==="reacao-contra-golpe"){
+            const charge=entry||actor.conditions.at(-1);
+            const weapon=weapons[Number(document.getElementById("preparedCounterWeapon").value)];
+            (charge.weapons||=[]).push({name:weapon.name,damage:weapon.damage,skill:weapon.skill||"Luta",damageType:weapon.damageType||"corporal"});
+        }
+        actor.status.paAtual=pa-1;
+        if(enemy){actor.paAtual=pa-1;saveTableCampaign();}
+        else window.ECO_SHEET_V3.persist(actor);
+        closeCurrentPanel();
+        document.dispatchEvent(new Event("eco:v3-render"));
+    });
+}
+function spendPreparedReaction(actor,id){
+    if(conditionStacks(actor,"desprevenido"))return false;
+    const index=(actor.conditions||[]).findIndex(item=>item?.id===id);
+    if(index<0)return false;
+    const condition=actor.conditions[index];
+    if(condition.stacks>1)condition.stacks--;
+    else actor.conditions.splice(index,1);
+    return true;
+}
 const ENEMY_CONDITION_CATALOG=[
-    {id:"sangramento",name:"Sangramento",icon:"🩸",stackable:true,description:"Sofre dano de sangramento por rodada."},
-    {id:"envenenamento",name:"Envenenamento",icon:"☠️",stackable:true,description:"Sofre dano por rodada e penalidade física."},
-    {id:"chamas",name:"Chamas",icon:"🔥",description:"Sofre dano por rodada até apagar as chamas."},
-    {id:"paralisia",name:"Paralisia",icon:"⚡",description:"Fracassa automaticamente em testes."},
-    {id:"paralisia-total",name:"Paralisia Total",icon:"⚡",description:"Fica completamente incapaz de agir."},
-    {id:"imobilizado",name:"Imobilizado",icon:"⛓️",description:"Recebe penalidade em testes físicos e Defesa."},
+    {id:"protetor",name:"Protetor",icon:"🛡",description:"Recebe os ataques dirigidos ao seu Protegido."},
+    {id:"protegido",name:"Protegido",icon:"🛡",description:"Seu Protetor recebe os ataques dirigidos a você."},
+    {id:"sangramento",name:"Sangramento",icon:"🩸",stackable:true,description:"Sofre 1d6 de dano por acúmulo a cada rodada."},
+    {id:"envenenamento",name:"Envenenamento",icon:"☠️",stackable:true,description:"Sofre 2d4 de dano corporal por acúmulo a cada rodada. Corpo −1 enquanto envenenado, independentemente dos acúmulos."},
+    {id:"chamas",name:"Chamas",icon:"🔥",stackable:true,description:"Sofre 1d6 de Energia por acúmulo a cada rodada. Defesa −2 enquanto em chamas, independentemente dos acúmulos."},
+    {id:"paralisia",name:"Paralisia",icon:"⚡",description:"Perde o próximo turno. A condição termina ao perder o turno."},
+    {id:"imobilizado",name:"Imobilizado",icon:"⛓️",description:"Corpo −4, até o mínimo de zero."},
     {id:"caido",name:"Caído",icon:"⬇️",description:"Recebe penalidade física e na Defesa."},
-    {id:"enjoado",name:"Enjoado",icon:"🤢",description:"Recebe penalidade em testes físicos."},
-    {id:"morrendo",name:"Morrendo",icon:"🩸",description:"Fica inconsciente e sem PA."},
+    {id:"enjoado",name:"Enjoado",icon:"🤢",description:"Corpo, Foco e Nexo −1."},
+    {id:"morrendo",name:"Morrendo",icon:"🩸",description:"Ao zerar PV, recebe Paralisia por um turno e Sangramento enquanto estiver Morrendo."},
     {id:"machucado",name:"Machucado",icon:"🩹",description:"Ativa a aparência machucada."},
     {id:"debilitado",name:"Debilitado",icon:"🦴",description:"Recebe menos PA por rodada."},
     {id:"enfraquecido",name:"Enfraquecido",icon:"💢",description:"Recebe penalidade em testes de Corpo."},
-    {id:"lento",name:"Lento",icon:"🐌",description:"Recebe penalidade de velocidade."},
-    {id:"cansado",name:"Cansado",icon:"😵",description:"Habilidades custam o dobro."},
-    {id:"controlado",name:"Controlado",icon:"🧠",description:"Entrega suas ações ao controlador."},
-    {id:"cego",name:"Cego",icon:"👁️",description:"Recebe penalidades ligadas à visão."},
-    {id:"surdo",name:"Surdo",icon:"🔇",description:"Recebe penalidades ligadas à audição."},
-    {id:"traumatizado",name:"Traumatizado",icon:"🧠",description:"Recebe penalidade em Vontade."},
-    {id:"penumbra",name:"Penumbra",icon:"🌑",description:"Recebe penalidade em Percepção e Reflexos."},
-    {id:"vulneravel",name:"Vulnerável",icon:"🎯",description:"Sofre efeitos ampliados de dano bônus."},
-    {id:"desprevenido",name:"Desprevenido",icon:"😶",description:"Não pode reagir e perde Defesa."},
-    {id:"confuso",name:"Confuso",icon:"🌀",description:"Move-se e age de forma imprevisível."}
+    {id:"lento",name:"Lento",icon:"🐌",description:"Foco −4."},
+    {id:"cansado",name:"Cansado",icon:"😵",description:"Habilidades que gastam PM custam o dobro de PM."},
+    {id:"controlado",name:"Controlado",icon:"🧠",description:"O mestre controla o personagem e realiza seus ataques enquanto durar a condição."},
+    {id:"cego",name:"Cego",icon:"👁️",description:"Percepção e Pontaria −5."},
+    {id:"surdo",name:"Surdo",icon:"🔇",description:"Percepção −5."},
+    {id:"traumatizado",name:"Traumatizado",icon:"🧠",description:"Vontade −5."},
+    {id:"penumbra",name:"Penumbra",icon:"🌑",description:"Percepção e Presteza −3."},
+    {id:"vulneravel",name:"Vulnerável",icon:"🎯",description:"O atacante acrescenta um dado do dano principal ao atingir este alvo."},
+    {id:"desprevenido",name:"Desprevenido",icon:"😶",description:"As condições de reação são ignoradas durante o ataque."},
+    {id:"confuso",name:"Confuso",icon:"🌀",description:"Ao terminar o turno, move-se um alcance em uma direção sorteada pela mesa."}
 ];
+function appendTableCondition(actor,definition){
+    actor.conditions=Array.isArray(actor.conditions)?actor.conditions:[];
+    const index=actor.conditions.findIndex(item=>normalizeEnemyAbilityId(typeof item==="string"?item:item?.id||item?.name)===definition.id&&(!definition.stackable||!item?.locked));
+    if(index<0){actor.conditions.push({...definition,stacks:1});return;}
+    if(!definition.stackable)return;
+    const old=actor.conditions[index];
+    actor.conditions[index]={...definition,...(typeof old==="object"?old:{}),stacks:Math.max(1,Number(old?.stacks)||1)+1};
+}
 function addConditionToEnemy(enemy,definition){
     if(!enemy||!definition)return null;
     const enemyId=enemy.enemyId||enemy.id,liveEnemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(enemyId))||enemy;
-    liveEnemy.conditions=Array.isArray(liveEnemy.conditions)?liveEnemy.conditions:[];
-    const existing=liveEnemy.conditions.find(item=>String(typeof item==="string"?item:item.id)===definition.id);
-    if(existing&&definition.stackable&&typeof existing==="object")existing.stacks=Math.max(1,Number(existing.stacks)||1)+1;
-    else if(!existing)liveEnemy.conditions.push({...definition,stacks:1});
+    appendTableCondition(liveEnemy,definition);
     if(definition.id==="machucado")triggerEnemyMetamorphosis(liveEnemy);
     return liveEnemy;
 }
@@ -6294,6 +6538,7 @@ function openEnemyConditionSelector(enemy,position){
     modal.addEventListener("click",event=>{if(event.target===modal)close();});
     modal.querySelectorAll(".enemy-condition-choice").forEach(button=>button.addEventListener("click",()=>{
         const definition=ENEMY_CONDITION_CATALOG.find(item=>item.id===button.dataset.condition);if(!definition)return;
+        if(["protetor","protegido"].includes(definition.id)){close();chooseProtection(enemy,"enemy",definition.id);return;}
         const liveEnemy=addConditionToEnemy(enemy,definition);if(!liveEnemy)return;
         saveTableCampaign();renderCombatPositions();close();openEnemyControlSheet(liveEnemy,position);
     }));
@@ -6346,7 +6591,7 @@ function openEnemyControlSheet(enemy,position){
     const enemyBodyHTML=enemyLifeMode==="body"?`<div class="table-panel-card"><h3>Partes do Corpo</h3><div class="table-panel-list">${bodyDamageParts(enemy,"enemy").map(part=>`<div class="table-panel-item"><strong>${escapeTableHTML(part.label)}</strong><span>${part.current}/${Number(enemy.bodyMaximums?.[part.id])||part.current}</span></div>`).join("")}</div></div>`:"";
     const skillEntries=Array.isArray(skills)?skills.map(item=>[item.name||item.id,enemySkillData(enemy,item.name||item.id).rank]):Object.entries(skills).map(([name])=>[name,enemySkillData(enemy,name).rank]);
     const skillButtons=skillEntries.filter(([,rank])=>rank>0).map(([name,rank])=>`<button type="button" class="secondary-button enemy-skill-roll" data-skill="${escapeTableHTML(name)}">${escapeTableHTML(name)} • ${enemyTrainingDie(rank)}</button>`).join("");
-    const conditionList=conditions.length?conditions.map((condition,index)=>{const value=typeof condition==="string"?{name:condition}:condition;return`<div class="table-panel-card" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center"><span>${escapeTableHTML(value.icon||"○")} ${escapeTableHTML(value.name||"Condição")}${Number(value.stacks)>1?` ×${Number(value.stacks)}`:""}</span><button type="button" class="secondary-button enemy-condition-remove" data-index="${index}">Remover</button></div>`}).join(""):"<p>Nenhuma condição ativa.</p>";
+    const conditionList=conditions.length?conditions.map((condition,index)=>{const value=typeof condition==="string"?{name:condition}:condition;return`<div class="table-panel-card" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center"><span>${escapeTableHTML(value.icon||"○")} ${escapeTableHTML(value.name||"Condição")}${Number(value.stacks)>1?` ×${Number(value.stacks)}`:""}</span><button type="button" class="secondary-button enemy-condition-remove" data-index="${index}" ${value.locked?"disabled":""}>${value.locked?"Vinculada":"Remover"}</button></div>`}).join(""):"<p>Nenhuma condição ativa.</p>";
     const hasActionPoint=enemyCurrentActionPoints(enemy)>=1;
     const attackCard=(kind,title,damage)=>`<div class="table-panel-card"><h3>${title}</h3><p>Dano: ${escapeTableHTML(damage||"—")}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><button type="button" class="primary-button enemy-quick-attack" data-attack="${kind}" data-roll="attack" ${hasActionPoint?"":"disabled"}>Acertar • 1 PA</button><button type="button" class="secondary-button enemy-quick-attack" data-attack="${kind}" data-roll="damage">Dano</button></div></div>`;
     const isWounded=conditions.some(condition=>String(typeof condition==="string"?condition:condition.id||condition.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado"),currentPhoto=(isWounded?enemy.woundedPhoto:"")||enemy.photo||"";
@@ -6367,7 +6612,7 @@ function openEnemyControlSheet(enemy,position){
     document.querySelectorAll(".enemy-skill-roll").forEach(button=>button.addEventListener("click",()=>rollEnemySkill(enemy,button.dataset.skill)));
     document.querySelectorAll(".enemy-use-ability").forEach(button=>button.addEventListener("click",()=>{if(!useNewEnemyAbility(enemy,button.dataset.ability,position))useEnemyAbility(enemy,button.dataset.ability,position)}));
     document.getElementById("enemyAddCondition")?.addEventListener("click",()=>openEnemyConditionSelector(enemy,position));
-    document.querySelectorAll(".enemy-condition-remove").forEach(button=>button.addEventListener("click",()=>{enemy.conditions=conditions.filter((_,index)=>index!==Number(button.dataset.index));saveTableCampaign();renderCombatPositions();openEnemyControlSheet(enemy,position)}));
+    document.querySelectorAll(".enemy-condition-remove").forEach(button=>button.addEventListener("click",()=>{if(conditions[Number(button.dataset.index)]?.locked)return;unlinkProtection(conditions[Number(button.dataset.index)]);enemy.conditions=conditions.filter((_,index)=>index!==Number(button.dataset.index));saveTableCampaign();renderCombatPositions();openEnemyControlSheet(enemy,position)}));
     document.getElementById("enemyMoveFromSheet")?.addEventListener("click",()=>{closeCurrentPanel();startMoveEntity("enemy",enemy)});
     document.getElementById("enemyRemoveFromSheet")?.addEventListener("click",()=>{removeEntityFromScene("enemy",enemy);closeCurrentPanel()});
 }
@@ -8459,7 +8704,7 @@ function rollTableCharacterSkill(
 ){
     const skill=character.skills?.find(item=>String(item.id)===String(skillId));if(!skill)return;
     const assist=currentTableCampaign?.combat?.npcAssists?.[character.id],npcTestBonus=assist&&Number(assist.round)===enemyCombatRound()?Number(assist.testBonus)||0:0;
-    const attribute=skill.selectedAttribute||skill.attribute||enemySkillAttribute(skill.name),attributeValue=Number(character.attributes?.[attribute]??character[attribute])||0,bonus=Number(skill.bonus)||0,abilityBonus=Number(window.ECO_GENERAL_ABILITY_SKILL_BONUS?.(character,skill.name))||0,penalty=Math.abs(Number(skill.penalty??skill.penalidade)||0),conditionModifier=getTableSkillConditionModifier(character,skill),result=rollCharacterTrainedTest(skill.training||skill.treino||"0",attributeValue+bonus+abilityBonus-penalty+conditionModifier+npcTestBonus);if(!result)return;
+    const attribute=skill.selectedAttribute||skill.attribute||enemySkillAttribute(skill.name),attributeValue=conditionAttribute(character,attribute,Number(character.attributes?.[attribute]??character[attribute])||0),bonus=Number(skill.bonus)||0,abilityBonus=Number(window.ECO_GENERAL_ABILITY_SKILL_BONUS?.(character,skill.name))||0,penalty=Math.abs(Number(skill.penalty??skill.penalidade)||0),conditionModifier=(typeof getTableSkillConditionModifier==="function"?getTableSkillConditionModifier(character,skill):0)-conditionSkillPenalty(character,skill.name),result=rollCharacterTrainedTest(skill.training||skill.treino||"0",attributeValue+bonus+abilityBonus-penalty+conditionModifier+npcTestBonus);if(!result)return;
     if(npcTestBonus){assist.testBonus=0;saveTableCampaign();}
     addRollChatMessage(`${skill.name||"Perícia"} • ${character.name||"Personagem"}${result.critical?" • CRÍTICO":""}`,result.formula,result.total,`${enemyRollDetail(result)}${result.critical?" • d12 principal = 12 • dado de treino adicional":""}`,{rollKind:"skill",playerCritical:result.critical});
 
@@ -8741,7 +8986,7 @@ function passTableRound(){
     }
 
 
-    const combat =
+    let combat =
         currentTableCampaign.combat;
 
 
@@ -8804,6 +9049,7 @@ function passTableRound(){
         combat.firstRoundAbilityBonusesApplied=true;
     }
 
+    combat=skipParalyzedTurns(combat);
     processEnemyRoundAbilities();
 
 
@@ -8876,7 +9122,7 @@ function finalizeInitiativeIfReady(){
     refreshCurrentTableCampaign();
 
 
-    const combat =
+    let combat =
         currentTableCampaign
             ?.combat;
 
@@ -9003,6 +9249,8 @@ function finalizeInitiativeIfReady(){
 
     combat.turnOrder =
         ordered;
+    combat.waitingNextRound=false;
+    combat=skipParalyzedTurns(combat);
 
 
     combat.initiativeRequest =
@@ -9983,6 +10231,11 @@ function applyPendingAttackToTarget(
         return;
 
     }
+    if(type==="player"||type==="enemy"){
+        const redirected=protectionTarget(type,entity);
+        if(redirected?.entity){type=redirected.type;entity=redirected.entity;}
+    }
+
 
     const targetPosition=Number(entity?.position)||0;
     if(!window.ECO_ZONES?.enabled()&&targetPosition&&!(pendingAttackApplication.targetPositions||[1,2,3,4,5,6]).includes(targetPosition)){
@@ -10048,25 +10301,6 @@ function applyPendingAttackToTarget(
         }
     }
 
-    if(pendingAttackApplication.attackerEnemyId&&!pendingAttackApplication.protectedCostPaid){
-        const protectedTarget=(targetCharacter.conditions||[]).some(condition=>normalizeEnemyAbilityId(typeof condition==="string"?condition:condition.id||condition.name)==="protegido");
-        if(protectedTarget){
-            const attacker=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(pendingAttackApplication.attackerEnemyId));
-            const currentPA=Math.max(0,Number(attacker?.status?.paAtual??attacker?.paAtual??attacker?.pa)||0);
-            if(!attacker||currentPA<1){
-                addLocalAttackNotice("A ameaça não possui o PA adicional exigido por Protegido.");
-                return;
-            }
-            attacker.status=attacker.status&&typeof attacker.status==="object"?attacker.status:{};
-            attacker.status.paAtual=currentPA-1;
-            attacker.paAtual=attacker.status.paAtual;
-            pendingAttackApplication.protectedCostPaid=true;
-            addSystemChatMessage(`${attacker.name||"A ameaça"} gastou +1 PA para atacar ${targetCharacter.name} por causa de Protegido.`);
-            saveTableCampaign();
-        }
-    }
-
-
     /*
         Impede atacar a própria ficha por engano.
         Remova esta verificação futuramente se quiser
@@ -10124,7 +10358,7 @@ function answerEnemyAttackReaction(reactionType){
     const request=currentTableCampaign.combat?.pendingEnemyAttack,enemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(request?.targetEnemyId));
     if(!request||!enemy||request.active!==true)return;
     enemy.status=enemy.status&&typeof enemy.status==="object"?enemy.status:{};
-    const pressure=Math.max(0,Number(enemy.combatPressure)||0),baseDefense=Math.max(0,(Number(enemy.defense)||0)-pressure),baseRD=Math.max(0,Number(enemy.rd)||0),currentPA=Math.max(0,Number(enemy.status.paAtual??enemy.paAtual??enemy.pa)||0),state=enemyAbilityState(enemy),round=enemyCombatRound();
+    const pressure=Math.max(0,Number(enemy.combatPressure)||0),baseDefense=Math.max(0,(Number(enemy.defense)||0)-pressure-(conditionStacks(enemy,"chamas")?2:0)),baseRD=Math.max(0,Number(enemy.rd)||0),currentPA=Math.max(0,Number(enemy.status.paAtual??enemy.paAtual??enemy.pa)||0),state=enemyAbilityState(enemy),round=enemyCombatRound();
     let cost=0,finalDefense=baseDefense,reactionRD=baseRD,reactionName="Guardar",dodgeResult=null,majorTriggered=false;
     if(["dodge","block","counter"].includes(reactionType)){cost=1;if(currentPA<1)return;}
     if(reactionType==="surprised"){
@@ -10135,13 +10369,16 @@ function answerEnemyAttackReaction(reactionType){
         if(state.esquivaMaiorArmed&&enemyHasAbility(enemy,"esquiva-maior")){majorTriggered=true;reactionRD=baseRD*2;state.esquivaMaiorArmed=false;state.esquivaMaiorUsedRound=round;state.esquivaMaiorSceneUses=Math.max(0,Number(state.esquivaMaiorSceneUses)||0)+1;}
     }else if(reactionType==="block"){reactionName="Bloquear";reactionRD=baseRD+Math.max(0,Number(enemy.corpo)||0);}else if(reactionType==="counter")reactionName="Contra-atacar";else reactionType="guard";
     enemy.status.paAtual=Math.max(0,currentPA-cost);enemy.paAtual=enemy.status.paAtual;
+    if(!request.desprevenido&&spendPreparedReaction(enemy,"reacao-esquiva"))finalDefense+=5;
+    const preparedCounter=takeCounter(enemy,request,"enemy");
     const hit=Number(request.attackResult)>=finalDefense;
     if(hit){enemy.combatPressure=pressure+2;}
     request.active=false;request.resolved=true;request.hit=hit;request.reaction={type:reactionType,name:majorTriggered?"Esquiva Maior":reactionName,paCost:cost,baseDefense,finalDefense,baseRD,reactionRD,majorTriggered,answeredAt:Date.now()};
     const message=(currentTableCampaign.chatMessages||[]).find(item=>item.id===request.messageId);if(message){message.applied=true;message.appliedAt=Date.now();message.attackApplication={targetEnemyId:enemy.enemyId||enemy.id,targetName:enemy.name||"Ameaça",attackResult:Number(request.attackResult)||0,finalDefense,reaction:majorTriggered?"Esquiva Maior":reactionName,hit};}
-    currentTableCampaign.combat.damageContext=hit?{id:`damage_${Date.now()}`,active:true,attackRequestId:request.id,wideAttack:request.wideAttack===true,targetEnemyId:enemy.enemyId||enemy.id,targetName:enemy.name||"Ameaça",reaction:majorTriggered?"esquiva-maior":reactionType,damageReduction:reactionRD,consumed:false,createdAt:Date.now()}:null;
+    currentTableCampaign.combat.damageContext=hit?{id:`damage_${Date.now()}`,active:true,attackRequestId:request.id,wideAttack:request.wideAttack===true,preparedCounter,targetEnemyId:enemy.enemyId||enemy.id,targetName:enemy.name||"Ameaça",reaction:majorTriggered?"esquiva-maior":reactionType,damageReduction:reactionRD,consumed:false,createdAt:Date.now()}:null;
     if(request.desprevenido===true)enemy.conditions=(enemy.conditions||[]).filter(condition=>!(normalizeEnemyAbilityId(typeof condition==="string"?condition:condition.id||condition.name)==="desprevenido"&&condition.source==="ataque-de-oportunidade"));
     saveTableCampaign();closeCurrentPanel();renderPublicChat();if(dodgeResult)addRollChatMessage(`Esquiva • ${enemy.name}`,dodgeResult.formula||"Presteza",dodgeResult.total,enemyRollDetail(dodgeResult));addSystemChatMessage(`${enemy.name} escolheu ${majorTriggered?"Esquiva Maior":reactionName}. Ataque ${Number(request.attackResult)||0} contra Defesa ${finalDefense}: ${hit?"acertou":"errou"}.${hit?` RD para o próximo dano: ${reactionRD}.`:""}`);
+    if(!hit)deliverCounter(preparedCounter);
     if(request.onlineStrike)window.ECO_ONLINE_TABLE?.finishStrike(request);
     if(reactionType==="counter"&&!hit&&window.ECO_THREAT_AI?.enabled(enemy))window.ECO_THREAT_AI.queueCounter(enemy);
     else if(reactionType==="counter"&&!hit)rollEnemySkill(enemy,"Luta",{label:`Contra-ataque • ${enemy.name}`,rollKind:"attack",attackName:"Contra-ataque",enemyInstanceId:enemy.enemyId||enemy.id,attackVariant:"counter",applied:false});
@@ -11391,6 +11628,8 @@ else if(reactionType === "counter"){
     }
 
 
+    const preparedCounter=takeCounter(character,request,"player");
+    if(!request.desprevenido&&spendPreparedReaction(character,"reacao-esquiva"))finalDefense+=5;
     character.status.paAtual =
         Math.max(
             0,
@@ -11550,6 +11789,7 @@ else{
 }
 
 
+    if(request.hit&&currentTableCampaign.combat.damageContext)currentTableCampaign.combat.damageContext.preparedCounter=preparedCounter;
     request.updatedAt =
         Date.now();
 
@@ -11586,6 +11826,7 @@ else{
     renderPublicChat();
 
 
+    if(!request.hit)deliverCounter(preparedCounter);
     publishAttackResult(
         request,
         character
@@ -12346,7 +12587,13 @@ function applyPendingDamageToTarget(
         return;
 
     }
+    if(type==="player"||type==="enemy"){
+        const redirected=protectionTarget(type,entity);
+        if(redirected?.entity){type=redirected.type;entity=redirected.entity;}
+    }
 
+
+    if(type==="player")vulnerableDamage(combatModel(type,entity.characterId),pendingDamageApplication);
     if(type==="player"&&entity?.onlinePresence&&currentTableRole==="master"){
         if(!window.ECO_ONLINE_TABLE?.queueDamage(entity,pendingDamageApplication)){
             addLocalDamageNotice("Resolva primeiro o acerto online contra este jogador.");
@@ -12464,7 +12711,8 @@ function bodyDamageParts(target,type){
 }
 function applyDamageAmountToBodyPart(current,remaining){return Math.min(Math.max(0,Number(current)||0),Math.max(0,Number(remaining)||0));}
 function startBodyDamageDistribution(type,target,originalDamage,damageReduction){
-    const reducedDamage=Math.max(0,originalDamage-damageReduction),temporaryBefore=type==="player"?Math.max(0,Number(target.body?.temporaryPV)||0,Number(target.status?.pvTemp)||0):0,temporaryAbsorbed=Math.min(temporaryBefore,reducedDamage);
+    const reducedDamage=ampararDamage(target,Math.max(0,originalDamage-damageReduction)),temporaryBefore=type==="player"?Math.max(0,Number(target.body?.temporaryPV)||0,Number(target.status?.pvTemp)||0):0,temporaryAbsorbed=Math.min(temporaryBefore,reducedDamage);
+    saveConditionModel(target,type);
     pendingBodyDamageApplication={type,targetId:type==="player"?target.id:(target.enemyId||target.id),messageId:pendingDamageApplication.messageId,attackName:pendingDamageApplication.attackName,originalDamage,damageReduction,reducedDamage,temporaryBefore,temporaryAbsorbed,remaining:reducedDamage-temporaryAbsorbed,allocations:{}};
     cancelDamageTargetSelection();
     if(type==="player"&&Math.max(0,Number(target.body?.chest)||0)<=0){applyPendingDamageToHeart();finishBodyDamageDistribution();return;}
@@ -12511,6 +12759,7 @@ function finishBodyDamageDistribution(){
     const allocationText=Object.entries(state.allocations).filter(([,amount])=>amount>0).map(([id,amount])=>`${BODY_PART_LABELS[id]}: ${amount}`).join(" • ");
     addSystemChatMessage(`${target.name||"O alvo"} recebeu ${appliedDamage} de dano nos membros${allocationText?` (${allocationText})`:""}.${state.remaining>0?` Restaram ${state.remaining} de dano sem membro disponível.`:""}`);
     if(wideRequestId)setTimeout(()=>window.ECO_CONTINUE_WIDE_ATTACK?.(wideRequestId),0);
+    finishPreparedCounter(currentTableCampaign.combat?.damageContext);
 }
 
 function consumeFantasmagorico(enemy){
@@ -12533,7 +12782,8 @@ function applyDamageToEnemy(enemy){
     if(!enemy||!pendingDamageApplication)return;
     const enemyId=enemy.enemyId||enemy.id;
     enemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(enemyId))||enemy;
-    const originalDamage=Math.max(0,Number(pendingDamageApplication.damage)||0),context=currentTableCampaign.combat?.damageContext,contextMatches=context?.active===true&&String(context.targetEnemyId)===String(enemy.enemyId||enemy.id),ritualImmune=enemyHasAbility(enemy,"apice-do-poder")&&pendingDamageApplication.isRitual&&normalizeEnemyAbilityId(pendingDamageApplication.element)===normalizeEnemyAbilityId(enemy.element),ignoredRD=Math.max(0,Number(pendingDamageApplication.ignoreRD)||0),rawReduction=contextMatches?Math.max(0,Number(context.damageReduction)||0):Math.max(0,Number(enemy.rd)||0),baseReduction=ritualImmune?originalDamage:Math.max(0,rawReduction-ignoredRD),spectralReduction=ritualImmune?0:consumeFantasmagorico(enemy),damageReduction=Math.min(originalDamage,baseReduction+spectralReduction),finalDamage=Math.max(0,originalDamage-damageReduction);
+    vulnerableDamage(enemy,pendingDamageApplication);
+    const originalDamage=Math.max(0,Number(pendingDamageApplication.damage)||0),context=currentTableCampaign.combat?.damageContext,contextMatches=context?.active===true&&String(context.targetEnemyId)===String(enemy.enemyId||enemy.id),ritualImmune=enemyHasAbility(enemy,"apice-do-poder")&&pendingDamageApplication.isRitual&&normalizeEnemyAbilityId(pendingDamageApplication.element)===normalizeEnemyAbilityId(enemy.element),ignoredRD=Math.max(0,Number(pendingDamageApplication.ignoreRD)||0),rawReduction=contextMatches?Math.max(0,Number(context.damageReduction)||0):Math.max(0,Number(enemy.rd)||0),baseReduction=ritualImmune?originalDamage:Math.max(0,rawReduction-ignoredRD),spectralReduction=ritualImmune?0:consumeFantasmagorico(enemy),damageReduction=Math.min(originalDamage,baseReduction+spectralReduction),finalDamage=enemy.lifeMode==="body"?0:ampararDamage(enemy,Math.max(0,originalDamage-damageReduction));
     consumeCacadaOnEnemyDamage(enemy,pendingDamageApplication.attackerCharacterId);
     if(enemy.lifeMode==="body"){startBodyDamageDistribution("enemy",enemy,originalDamage,damageReduction);return;}
     enemy.status=enemy.status&&typeof enemy.status==="object"?enemy.status:{};
@@ -12545,6 +12795,7 @@ function applyDamageToEnemy(enemy){
     const after=enemy.status.pvAtual,message=(currentTableCampaign.chatMessages||[]).find(item=>item.id===pendingDamageApplication.messageId);
     if(message){message.applied=true;message.appliedAt=Date.now();message.appliedTarget={type:"enemy",enemyId:enemy.enemyId||enemy.id,name:enemy.name||"Ameaça"};message.damageApplication={originalDamage,damageReduction,finalDamage,pvBefore:before,pvAfter:after};}
     saveTableCampaign();cancelDamageTargetSelection();renderCombatPositions();renderPublicChat();addSystemChatMessage(`${enemy.name||"A ameaça"} recebeu ${finalDamage} de dano após RD ${damageReduction}. PV atual: ${before} → ${after}.`);if(wideRequestId)setTimeout(()=>window.ECO_CONTINUE_WIDE_ATTACK?.(wideRequestId),0);
+    finishPreparedCounter(currentTableCampaign.combat?.damageContext);
 }
 
 /*==========================================================
@@ -12592,16 +12843,7 @@ const damageContext=currentTableCampaign?.combat?.damageContext;
 const canUseReactionRD=Boolean(damageContext&&damageContext.active===true&&damageContext.consumed!==true&&damageContext.targetCharacterId===character.id);
 
 const damageReduction = normalDamageReduction;
-
-
-    const reducedDamage =
-        Math.max(
-            0,
-            originalDamage -
-            damageReduction
-        );
-
-
+    const reducedDamage=ampararDamage(character,Math.max(0,originalDamage-damageReduction));
     const temporaryPVBefore =
         Math.max(
             0,
@@ -12742,6 +12984,7 @@ reaction:
         application
     );
 
+    finishPreparedCounter(currentTableCampaign.combat?.damageContext);
 }
 
 /*==========================================================

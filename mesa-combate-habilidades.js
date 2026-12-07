@@ -22,6 +22,7 @@ function abilityName(a){return String(a?.name||a?.title||"Habilidade");}
 function isPassive(a){const id=slug(a?.id||a?.abilityId||a?.name);const type=slug(a?.type||a?.activationType||a?.category||a?.kind);return a?.passive===true||type==="passivo"||type==="passive"||PASSIVE_IDS.has(id);}
 function attacksOf(character){return typeof getCharacterReadyAttacks==="function"?getCharacterReadyAttacks(character):(Array.isArray(character?.attacks)?character.attacks:[]);}
 function spendResource(character,type,amount){
+if(type==="pd"&&conditionStacks(character,"cansado"))amount*=2;
 amount=Math.max(0,Number(amount)||0);character.status=character.status||{};const key=type==="pd"?"pdAtual":"paAtual";const label=type.toUpperCase();const current=Math.max(0,Number(character.status[key])||0);
 if(current<amount){addSystemChatMessage(`${character.name||"O personagem"} não possui ${label} suficiente.`);return false;}
 character.status[key]=current-amount;const ok=saveDamagedCharacter(character);if(ok){refreshCurrentTableCharacter();refreshOpenCharacterPanel();}return ok;

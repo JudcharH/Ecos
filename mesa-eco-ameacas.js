@@ -6,7 +6,7 @@ const labels={low:"Baixa",medium:"Média",strategist:"Estrategista"};
 const intelligence=enemy=>tier(enemy?.nexo??enemy?.attributes?.nexo??enemy?.nex??0);
 const enabled=enemy=>enemy?.ecoIntelligence===true;
 const conditions=entity=>(entity?.conditions||[]).map(item=>normalizeEnemyAbilityId(typeof item==="string"?item:item.id||item.name));
-const cannotAct=entity=>conditions(entity).some(item=>["paralisia","paralisia-total","morrendo","morto","inconsciente","controlado"].includes(item));
+const cannotAct=entity=>conditions(entity).some(item=>["paralisia","paralisia-total","morto","inconsciente","controlado"].includes(item));
 const waiting=request=>request?.active===true&&request.resolved!==true;
 const reserveFor=enemy=>intelligence(enemy)==="strategist"?2:1;
 const hasReady=(enemy,ability)=>enemyHasAbility(enemy,ability)&&enemyAbilityAvailability(enemy,ability).enabled;
