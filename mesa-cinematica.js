@@ -589,6 +589,37 @@ function stableStageMarkup(root,html){
  stage.after(...[...next.parentElement.children].filter(n=>n!==next));
 }
 let masterRitualDock=false;
+let healingDockKey="";
+function mountHealingDock(dock,actor,enemy){
+    if(!dock||!actor)return;
+    const key=[currentTableCampaign.id,enemy?"enemy":"player",actor.enemyId||actor.id||actor.characterId].join(":");
+    const toggle=dock.querySelector("[data-zone=mode],[data-master-mode],[data-v3-toggle-dock]");
+    if(!toggle)return;
+    const utility=toggle.previousElementSibling;
+    const healing=healingDockKey===key;
+    const button=document.createElement("button");
+    button.textContent=healing?"Voltar":"Cura";
+    button.setAttribute("aria-pressed",String(healing));
+    if(utility?.textContent.trim()==="Cura")utility.replaceWith(button);else toggle.before(button);
+    button.onclick=()=>{healingDockKey=healing?"":key;renderHud()};
+    if(!healing)return;
+    if(utility?.textContent.trim()==="Aprender")utility.remove();
+    toggle.remove();
+    const cards=dock.querySelector(".zone-cards"),add=dock.querySelector("button");
+    if(!cards||!add)return;
+    cards.replaceChildren();
+    const entries=enemy?(actor.dockHeals||[]):(actor.ecoV3?.dockHeals||[]);
+    const skills=[...(actor.attacks||[]).filter(a=>a.isHealing),...entries];
+    for(const item of skills){const b=document.createElement("button");b.textContent=item.name;b.onclick=()=>openTablePanel("CURA",esc(item.name),"<p>Cura cadastrada. Nenhum recurso ou PV é alterado.</p>");cards.append(b)}
+    while(cards.children.length<4)cards.append(document.createElement("i"));
+    const create=document.createElement("button");create.textContent="＋";create.setAttribute("aria-label","Criar cura");add.replaceWith(create);
+    create.onclick=()=>{openTablePanel("CURA","Criar cura",'<form id="ecoCreateHealing"><label>Nome da cura <input name="name" required maxlength="64"></label><button>Salvar cura</button></form>');
+        document.getElementById("ecoCreateHealing").onsubmit=e=>{e.preventDefault();const name=String(new FormData(e.target).get("name")||"").trim();if(!name)return;
+            const data=enemy?actor:(actor.ecoV3||={});(data.dockHeals||=[]).push({name});
+            if(enemy)saveTableCampaign();else window.ECO_SHEET_V3.persist(actor);
+            closeCurrentPanel();renderHud()};
+    };
+}
 function renderHud(){
     const root=document.getElementById("cinematicHud");if(!root||!currentTableCampaign)return;
     root.className="cinematic-hud";
@@ -645,7 +676,7 @@ function renderHud(){
             dock.append(old.querySelector(".v3-dock-add"),buttons);
             dock.insertAdjacentHTML("beforeend",saved?'<button data-v3-learn-ritual>Aprender</button>':'<button data-v3="attacks">Cura</button>');
             dock.append(old.querySelector("[data-v3-toggle-dock]"));const b=document.createElement("button");b.textContent="Alcance: "+["Perto","Central","Longo","Distante"][actor.combatZone||0];b.onclick=()=>window.ECO_ZONES.rangePopup(b,actor,()=>{window.ECO_SHEET_V3.persist(actor);renderHud()});dock.append(b,old.querySelector("[data-pass-turn]"));
-            dock.addEventListener("click",()=>{currentTableCharacter=actor},true);window.ECO_SHEET_V3.bindHud(dock,actor,true);}
+            dock.addEventListener("click",()=>{currentTableCharacter=actor},true);window.ECO_SHEET_V3.bindHud(dock,actor,true);mountHealingDock(dock,actor,false);}
         }else dock.textContent="Nenhuma ficha de jogador disponível";
     }
     if(sceneMode()==="combat"&&(currentTableRole==="player"||cinematicSelection?.type==="enemy")){
@@ -677,6 +708,10 @@ function renderHud(){
     root.querySelector('[data-open="attributes"]')?.addEventListener("click",()=>{const character=selectedCharacter();if(character)openCinematicAttributes(character)});
     root.querySelectorAll("[data-enemy-roll]").forEach(button=>button.onclick=()=>{const enemy=currentTableRole==="master"?masterControlledEnemy():liveEnemyFromSelection();if(enemy)rollCinematicEnemy(enemy,button.dataset.enemyKind,button.dataset.enemyRoll)});
     root.querySelectorAll("[data-enemy-panel]").forEach(button=>button.onclick=()=>{const enemy=currentTableRole==="master"?masterControlledEnemy():liveEnemyFromSelection();if(enemy)openCinematicEnemyPanel(enemy,button.dataset.enemyPanel)});
+    if(sceneMode()==="combat"){
+        if(currentTableRole==="player")mountHealingDock(root.querySelector(".zone-actions"),currentTableCharacter,false);
+        else if(masterCamera.side!=="player")mountHealingDock(root.querySelector(".master-scene-dock"),masterControlledEnemy(),true);
+    }
 }
 function resultView(message){
     if(!message)return null;
@@ -695,6 +730,13 @@ function paintResult(root,view,animate=false){
     root.classList.toggle("critical-result",view.critical);
 }
 function renderResult(){
+    let duel=document.getElementById("ecoDuelResults");
+    const history=visibleCinematicRolls(),player=history.findLast(m=>m.characterId&&!m.enemyInstanceId),enemy=history.findLast(m=>m.enemyInstanceId);
+    if(sceneMode()==="combat"&&(player||enemy)){
+        if(!duel){duel=document.createElement("div");duel.id="ecoDuelResults";duel.setAttribute("aria-live","polite");document.querySelector(".table-play-area")?.append(duel)}
+        const html=[[player,"Jogador"],[enemy,"Ameaça"]].map(([roll,label])=>roll?`<div><small>${label}</small><strong>${esc(roll.total)}</strong></div>`:"<div></div>").join("");
+        if(duel.innerHTML!==html)duel.innerHTML=html;
+    }else duel?.remove();
     const root=document.getElementById("cinematicResult"),previousRoot=document.getElementById("cinematicPreviousResult");if(!root)return;
     const rolls=visibleCinematicRolls(),last=rolls.at(-1),previous=rolls.at(-2);if(!last)return;
     const currentView=resultView(last),previousView=resultView(previous),signature=`${currentView.signature}|${previousView?.signature||""}`;if(root.dataset.historySignature===signature)return;root.dataset.historySignature=signature;

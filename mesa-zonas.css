@@ -95,3 +95,9 @@ body .zone-actions.combat-tray,body.cinematic-master[data-scene-mode=combat] #ci
 .combat-tray :is(button,.v3-dock-turn button){min-width:0!important;padding:.35rem;white-space:normal}
 @media(max-width:1050px){body .zone-actions.combat-tray,body.cinematic-master[data-scene-mode=combat] #cinematicHud .master-scene-dock.combat-tray{width:min(65vw,43rem)}}
 @media(max-width:700px){body .zone-actions.combat-tray,body.cinematic-master[data-scene-mode=combat] #cinematicHud .master-scene-dock.combat-tray{width:calc(100vw - 1rem);right:.5rem;grid-template-columns:1.7rem minmax(5rem,1fr) repeat(4,minmax(2.4rem,max-content));font-size:.75rem}.zone-status.zone-status{bottom:5.6rem}}
+#ecoDuelResults{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:clamp(115px,12vw,195px);height:clamp(85px,12vh,128px);z-index:8;pointer-events:none;color:white;text-shadow:0 2px 5px #10091e,0 0 4px #000}
+#ecoDuelResults::before{content:"";position:absolute;left:3%;right:3%;top:50%;height:2px;background:#f6deff;transform:rotate(-32deg);box-shadow:0 1px 4px #211026}
+#ecoDuelResults>div{position:absolute;top:0;left:3%;display:grid;text-align:center}
+#ecoDuelResults>div+div{inset:auto 3% 0 auto}
+#ecoDuelResults small{font-size:.72rem;font-weight:700}
+#ecoDuelResults strong{font-size:clamp(1.35rem,2vw,2rem);line-height:1}
