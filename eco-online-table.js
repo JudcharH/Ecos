@@ -6,7 +6,7 @@ const art=v=>typeof v==="string"&&(/^\/?assets\/[a-z0-9_./-]+$/i.test(v)||v.leng
 const asset=v=>typeof v==="string"&&/^\/?assets\/[a-z0-9_./-]+$/i.test(v)?v.slice(0,240):"";
 const player=(v,id)=>({characterId:id,name:str(v.name)||"Personagem",position:pos(v.position),photo:asset(v.photo)});
 const integer=(v,max=100000)=>Math.min(max,Math.max(0,Math.trunc(Number(v)||0)));
-const MEDIA_SLOTS=new Set(["back","idle","woundedIdle","attack","damage","movement","ability","dying","death"]);
+const MEDIA_SLOTS=new Set(["back","idle","woundedIdle","transformed","attack","damage","movement","ability","dying","death"]);
 function applyCampaignMedia(s,character){
     if(!s||!character)return character;
     const characterId=String(character.id||"");
@@ -131,7 +131,7 @@ function projectCombat(combat={},rollMessages=[]){
         }:combat.onlineAttack||null,
         onlineDamage:receipt?{
             id:str(receipt.id),target:str(receipt.target),name:str(receipt.name),hit:receipt.hit===true,
-            spentDodge:!!receipt.spentDodge,spentCounter:!!receipt.spentCounter,damageType:str(receipt.damageType),damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
+            spentMiragem:!!receipt.spentMiragem,spentDodge:!!receipt.spentDodge,spentCounter:!!receipt.spentCounter,damageType:str(receipt.damageType),damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
             outgoing:receipt.outgoing===true,landed:receipt.landed===true,
             attackTotal:integer(receipt.attackTotal),rolledDamage:integer(receipt.rolledDamage)
         }:null,
@@ -263,13 +263,14 @@ function applyCommand(s,uid,command){
         const prepared=takeCounter(snapshot,request,"player");
         request.preparedCounter=prepared?{...prepared,actorId:id}:null;
         request.spentDodge=dodge;
+        request.spentMiragem=consumeMiragem(snapshot);
         const finalDefense=defense+(dodge?5:0)+(type==="dodge"?Math.max(0,Number(rollDodgeReadiness(sheet)?.total)||0):0);
         const blockBonus=type==="block"?integer(sheet.attributes.vig):0,paCost=type==="guard"?0:1;
-        Object.assign(request,{active:false,resolved:true,hit:Number(request.attackResult)>=finalDefense,
+        Object.assign(request,{active:false,resolved:true,hit:!request.spentMiragem&&Number(request.attackResult)>=finalDefense,
             reaction:{type,finalDefense,baseDefense:defense,reactionRD:blockBonus,blockBonus,paCost}});
         markAttackMessageAsApplied(request);
         if(request.hit)c.damageContext={active:true,consumed:false,attackRequestId:request.id,targetCharacterId:id,reaction:type};
-        else c.onlineDamage={id:request.id,target:id,name:request.attackName,hit:false,damage:0,spentDodge:dodge,spentCounter:!!prepared,blockBonus,paCost,acked:false};
+        else c.onlineDamage={id:request.id,target:id,name:request.attackName,hit:false,damage:0,spentMiragem:request.spentMiragem,spentDodge:dodge,spentCounter:!!prepared,blockBonus,paCost,acked:false};
         saveTableCampaign();
         return true;
     }
@@ -388,6 +389,7 @@ function applyReceipt(character,receipt,rd){
     if(seen.includes(receipt.id))return false;
     const status=character.status;
     status.paAtual=Math.max(0,integer(status.paAtual)-receipt.paCost);
+    if(receipt.spentMiragem)consumeMiragem(character);
     if(receipt.spentDodge)spendPreparedReaction(character,"reacao-esquiva");
     if(receipt.spentCounter)takeCounter(character,{},"player");
     const damage=ampararDamage(character,Math.max(0,receipt.damage-rd-receipt.blockBonus));
