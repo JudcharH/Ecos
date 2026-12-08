@@ -2961,6 +2961,7 @@ function attemptEnemyConditionEscape(index){
 ==========================================================*/
 
 function openGrimoirePanel(){
+    const reason=ritualBlock(currentTableCharacter);if(reason)return showRitualBlock(reason);
 
      refreshCurrentTableCharacter();
 
@@ -6287,6 +6288,57 @@ function conditionStacks(actor,id){
         return key===id?total+Math.max(1,Number(item.stacks)||1):total;
     },0);
 }
+function ritualBlock(actor){
+    const abilities=actor?.abilities||actor?.habilidades||[];
+    const grants=key=>abilities.some(a=>a?.[key]===true);
+    if(conditionStacks(actor,"silenciado")&&!grants("ignoresSilence"))return "Silenciado impede a conjuração.";
+    return grants("unlocksRituals")?"":"Requer uma habilidade que desbloqueie rituais.";
+}
+function showRitualBlock(reason){
+    openTablePanel("RITUAIS","Rituais bloqueados","<p>"+escapeTableHTML(reason)+"</p>");
+}
+function grantMiragem(actor){
+    appendTableCondition(actor,{id:"miragem",name:"Miragem",stackable:true});
+}
+function consumeMiragem(actor){
+    const index=(actor?.conditions||[]).findIndex(item=>(typeof item==="string"?normalizeEnemyAbilityId(item):item?.id)==="miragem");
+    if(index<0)return false;
+    const entry=actor.conditions[index];
+    if(entry.stacks>1)entry.stacks--;else actor.conditions.splice(index,1);
+    return true;
+}
+function grantTransformation(actor,source){
+    if(!["ritual","assimilacao"].includes(source)||conditionStacks(actor,"transformado"))return false;
+    appendTableCondition(actor,{id:"transformado",name:"Transformado",source});
+    actor.status||={};
+    const temporary=Math.max(Number(actor.status.pvTemp)||0,Number(actor.body?.temporaryPV)||0)+25;
+    actor.status.pvTemp=temporary;
+    if(actor.body)actor.body.temporaryPV=temporary;
+    return true;
+}
+function absorbThreatTemporaryPV(enemy,damage){
+    const pool=Math.max(0,Number(enemy.status?.pvTemp)||0,Number(enemy.body?.temporaryPV)||0);
+    if(!pool)return damage;
+    const used=Math.min(pool,damage);
+    enemy.status||={};enemy.status.pvTemp=pool-used;
+    if(enemy.body)enemy.body.temporaryPV=pool-used;
+    return damage-used;
+}
+function sustainTransformation(actor,type){
+    if(!conditionStacks(actor,"transformado"))return;
+    actor.status||={};
+    const available=Number(actor.status.pmAtual??actor.status.pdAtual??actor.pmAtual??actor.pm)||0;
+    if(available<4){
+        actor.conditions=actor.conditions.filter(c=>(typeof c==="string"?normalizeEnemyAbilityId(c):c?.id)!=="transformado");
+        saveConditionModel(actor,type);return;
+    }
+    actor.status.pmAtual=actor.status.pdAtual=available-4;
+    const healing=type==="player"&&window.ECO_SHEET_V3?window.ECO_SHEET_V3.effectiveAttribute(actor,"corpo"):conditionAttribute(actor,"corpo",Number(actor.corpo??actor.attributes?.corpo)||0);
+    if(type==="enemy"){saveConditionModel(actor,type);healEnemy(actor,healing,"Transformado");return;}
+    actor.status.pvAtual=Math.min(Number(actor.status.pvMax)||0,(Number(actor.status.pvAtual)||0)+healing);
+    if(actor.body)actor.body.chest=actor.status.pvAtual;
+    saveConditionModel(actor,type);
+}
 function conditionAttribute(actor,key,value){
     let penalty=conditionStacks(actor,"enjoado")?1:0;
     if(key==="corpo"){
@@ -6294,7 +6346,7 @@ function conditionAttribute(actor,key,value){
         if(conditionStacks(actor,"envenenamento"))penalty++;
     }
     if(key==="foco"&&conditionStacks(actor,"lento"))penalty+=4;
-    return Math.max(0,value-penalty);
+    return Math.max(0,value+(["corpo","foco"].includes(key)&&conditionStacks(actor,"transformado")?2:0)-penalty);
 }
 function conditionSkillPenalty(actor,name){
     const skill=normalizeEnemyAbilityId(name);
@@ -6374,6 +6426,8 @@ function tickTurnConditions(participant){
     const type=participant.type,id=participant.characterId||participant.enemyId||participant.id;
     let actor=combatModel(type,id);
     if(!actor)return;
+    sustainTransformation(actor,type);
+    if(type==="enemy")actor=combatModel(type,id);
     if(conditionStacks(actor,"confuso")){
         const current=Number(actor.combatZone)||0;
         actor.combatZone=current===0?1:current===3?2:current+(Math.random()<0.5?-1:1);
@@ -6431,6 +6485,8 @@ function deliverCounter(counter){
     if(!roll)return;
     const defense=Math.max(0,Number(target.defense?.total??target.defense??0)-(Number(target.combatPressure)||0));
     addRollChatMessage("Contra-golpe • "+actor.name+" • "+weapon.name+" contra "+target.name+" (Desprevenido)",roll.formula,roll.total,enemyRollDetail(roll));
+    const liveTarget=combatModel(targetType,counter.targetId)||target;
+    if(consumeMiragem(liveTarget)){saveConditionModel(liveTarget,targetType);return;}
     if(roll.total<defense)return;
     const base=type==="enemy"?String(weapon.damage).replace(/corpo/gi,conditionAttribute(actor,"corpo",Number(actor.corpo)||0)):resolveCharacterFormula(weapon.damage,actor);
     const extra=(roll.critical?2:0)+(conditionStacks(target,"vulneravel")?1:0);
@@ -6452,9 +6508,9 @@ function openPreparedReactions(actor,enemy=false){
     const available=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
     const weapons=counterWeapons(actor,enemy);
     const picker=weapons.length?'<label>Ataque do Contra-golpe<select id="preparedCounterWeapon">'+weapons.map((w,i)=>'<option value="'+i+'">'+escapeTableHTML(w.name)+'</option>').join("")+'</select></label>':"";
-    openTablePanel("REAÇÃO","Preparar reação · 1 PA",picker+combatReactions.map((item,index)=>
+    openTablePanel("REAÇÃO","Preparar reação · 1 PA",'<div class="eco-reaction-list">'+combatReactions.map((item,index)=>
         '<button class="table-panel-card" data-prepare-reaction="'+index+'" '+(available<1||(item.id==='reacao-contra-golpe'&&!weapons.length)?'disabled':'')+'><strong>'+item.name+' · '+conditionStacks(actor,item.id)+' preparada(s)</strong><p>'+item.description+'</p></button>'
-    ).join(""));
+    ).join("")+picker+(conditionStacks(actor,"miragem")?"<p>Miragem · "+conditionStacks(actor,"miragem")+" preparada(s)</p>":"")+"</div>");
     document.querySelectorAll("[data-prepare-reaction]").forEach(button=>button.onclick=()=>{
         if(enemy)actor=combatModel("enemy",actor.enemyId||actor.id)||actor;
         const pa=Number(actor.status?.paAtual??actor.paAtual??actor.pa)||0;
@@ -6487,6 +6543,7 @@ function spendPreparedReaction(actor,id){
     return true;
 }
 const ENEMY_CONDITION_CATALOG=[
+    {id:"silenciado",name:"Silenciado",icon:"◌",description:"Impede a conjuração de rituais."},
     {id:"protetor",name:"Protetor",icon:"🛡",description:"Recebe os ataques dirigidos ao seu Protegido."},
     {id:"protegido",name:"Protegido",icon:"🛡",description:"Seu Protetor recebe os ataques dirigidos a você."},
     {id:"sangramento",name:"Sangramento",icon:"🩸",stackable:true,description:"Sofre 1d6 de dano por acúmulo a cada rodada."},
@@ -6568,7 +6625,7 @@ function resolveEnemyAbilityTargetRouter(type,entity){
 function openDevourCondition(enemy,position){const conditions=Array.isArray(enemy.conditions)?enemy.conditions:[];if(!conditions.length)return;openTablePanel("HABILIDADE",`Devorador de Condições • ${enemy.name}`,`<div class="table-panel-list">${conditions.map((condition,index)=>`<button type="button" class="table-panel-card enemy-devour-condition" data-index="${index}" style="width:100%;text-align:left"><h3>${escapeTableHTML(typeof condition==="string"?condition:condition.name||"Condição")}</h3><p>Remover e recuperar 1d10 PV.</p></button>`).join("")}</div>`);document.querySelectorAll(".enemy-devour-condition").forEach(button=>button.addEventListener("click",()=>{refreshCurrentTableCampaign();const live=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(enemy.enemyId||enemy.id))||enemy;if(!enemyAbilityAvailability(live,"devorador-de-condicoes").enabled)return;const index=Number(button.dataset.index),removed=(live.conditions||[]).splice(index,1)[0],state=enemyAbilityState(live),roll=rollDiceExpression("1d10");state.devoradorUses=(Number(state.devoradorUses)||0)+1;saveTableCampaign();if(roll){addRollChatMessage(`Devorador de Condições • ${live.name}`,"1d10",roll.total,enemyRollDetail(roll));healEnemy(live,roll.total,"Devorador de Condições");}addSystemChatMessage(`${live.name} devorou ${typeof removed==="string"?removed:removed?.name||"uma condição"}.`);openEnemyControlSheet(live,position);}));}
 function useNewEnemyAbility(enemy,id,position){if(!["atrair","travar","ilusorio","devorador-de-condicoes"].includes(id))return false;refreshCurrentTableCampaign();const live=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(enemy.enemyId||enemy.id))||enemy;if(!enemyAbilityAvailability(live,id).enabled)return true;if(id==="devorador-de-condicoes"){openDevourCondition(live,position);return true;}startEnemyAbilityTargetSelection(live,id,position);return true;}
 function openEnemySummonSelector(enemy,position){const summons=enemyLibrary().filter(item=>item.type==="creature"&&Number(item.na)<=5&&String(item.id)!==String(enemy.templateId||enemy.id));if(!summons.length){addSystemChatMessage("Não existe uma criatura de até NV 5 disponível para Invocador.");return;}openTablePanel("HABILIDADE","Invocador",`<div class="table-panel-list">${summons.map(item=>`<button type="button" class="table-panel-card enemy-summon-choice" data-enemy-id="${escapeTableHTML(item.id)}" style="width:100%;text-align:left;cursor:pointer"><h3>${escapeTableHTML(item.name||"Criatura")}</h3><p>NV ${Number(item.na)||0} • ${escapeTableHTML(item.element||"Sem elemento")}</p></button>`).join("")}</div>`);document.querySelectorAll(".enemy-summon-choice").forEach(button=>button.addEventListener("click",()=>{refreshCurrentTableCampaign();const live=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(enemy.enemyId||enemy.id));if(!live||!enemyAbilityAvailability(live,"invocador").enabled||!spendEnemyActionPoints(live,2))return;const state=enemyAbilityState(live);state.invocadorUses=(Number(state.invocadorUses)||0)+1;saveTableCampaign();const summon=enemyLibrary().find(item=>String(item.id)===String(button.dataset.enemyId));if(!summon)return;startEnemyPlacement(summon.id);addSystemChatMessage(`${live.name} usou Invocador. Escolha a posição de ${summon.name}.`);}));}
-function openEnemyGrimoire(enemy){const grimoire=Array.isArray(enemy.grimoire)?enemy.grimoire:[];openTablePanel("PARANORMAL",`Grimório • ${enemy.name||"Ameaça"}`,grimoire.length?`<div class="table-panel-list">${grimoire.map((ritual,index)=>`<div class="table-panel-card"><h3>${escapeTableHTML(ritual.name||"Ritual")}</h3>${ritual.element?`<p>Elemento: ${escapeTableHTML(ritual.element)}</p>`:""}${ritual.description?`<p>${escapeTableHTML(ritual.description)}</p>`:""}<button type="button" class="primary-button enemy-cast-ritual" data-index="${index}">Conjurar</button></div>`).join("")}</div>`:`<div class="editor-empty-state"><span>✦</span><p>Nenhum ritual foi adicionado ao grimório desta ameaça.</p></div>`);document.querySelectorAll(".enemy-cast-ritual").forEach(button=>button.addEventListener("click",()=>{const ritual=grimoire[Number(button.dataset.index)];if(!ritual)return;const raw=ritual.damage||ritual.formula||ritual.roll||"",formula=String(raw).replace(/Corpo/gi,Number(enemy.corpo)||0).replace(/Foco/gi,Number(enemy.foco)||0).replace(/Nexo/gi,Number(enemy.nexo)||0),result=formula?rollDiceExpression(formula):null;if(result)addRollChatMessage(`Ritual • ${ritual.name||"Ritual"} • ${enemy.name}`,formula,result.total,enemyRollDetail(result),{rollKind:"ritual-damage",isRitual:true,element:ritual.element,enemyInstanceId:enemy.enemyId||enemy.id,applied:false});else addSystemChatMessage(`${enemy.name} conjurou ${ritual.name||"um ritual"}.`);}));}
+function openEnemyGrimoire(enemy){const reason=ritualBlock(enemy);if(reason)return showRitualBlock(reason);const grimoire=Array.isArray(enemy.grimoire)?enemy.grimoire:[];openTablePanel("PARANORMAL",`Grimório • ${enemy.name||"Ameaça"}`,grimoire.length?`<div class="table-panel-list">${grimoire.map((ritual,index)=>`<div class="table-panel-card"><h3>${escapeTableHTML(ritual.name||"Ritual")}</h3>${ritual.element?`<p>Elemento: ${escapeTableHTML(ritual.element)}</p>`:""}${ritual.description?`<p>${escapeTableHTML(ritual.description)}</p>`:""}<button type="button" class="primary-button enemy-cast-ritual" data-index="${index}">Conjurar</button></div>`).join("")}</div>`:`<div class="editor-empty-state"><span>✦</span><p>Nenhum ritual foi adicionado ao grimório desta ameaça.</p></div>`);document.querySelectorAll(".enemy-cast-ritual").forEach(button=>button.addEventListener("click",()=>{const ritual=grimoire[Number(button.dataset.index)];if(!ritual)return;const raw=ritual.damage||ritual.formula||ritual.roll||"",formula=String(raw).replace(/Corpo/gi,Number(enemy.corpo)||0).replace(/Foco/gi,Number(enemy.foco)||0).replace(/Nexo/gi,Number(enemy.nexo)||0),result=formula?rollDiceExpression(formula):null;if(result)addRollChatMessage(`Ritual • ${ritual.name||"Ritual"} • ${enemy.name}`,formula,result.total,enemyRollDetail(result),{rollKind:"ritual-damage",isRitual:true,element:ritual.element,enemyInstanceId:enemy.enemyId||enemy.id,applied:false});else addSystemChatMessage(`${enemy.name} conjurou ${ritual.name||"um ritual"}.`);}));}
 function useEnemyAbility(enemy,id,position){refreshCurrentTableCampaign();const liveEnemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(enemy.enemyId||enemy.id))||enemy,state=enemyAbilityState(liveEnemy),round=enemyCombatRound(),availability=enemyAbilityAvailability(liveEnemy,id);if(!availability.enabled)return;if(id==="cronos"){liveEnemy.status=liveEnemy.status||{};liveEnemy.status.paAtual=enemyCurrentActionPoints(liveEnemy)+3;liveEnemy.paAtual=liveEnemy.status.paAtual;state.cronosUsedScene=true;saveTableCampaign();addSystemChatMessage(`${liveEnemy.name} usou Cronos e recebeu +3 PA nesta rodada.`);openEnemyControlSheet(liveEnemy,position);return;}if(id==="invocador"){if(!spendEnemyActionPoints(liveEnemy,2))return;state.invocadorUses=(Number(state.invocadorUses)||0)+1;saveTableCampaign();addSystemChatMessage(`${liveEnemy.name} usou Invocador. O mestre pode adicionar a criatura manualmente à mesa.`);openEnemyControlSheet(liveEnemy,position);return;}if(id==="possessao"||id==="agarrao-necrotico"){startEnemyAbilityTargetSelection(liveEnemy,id,position);return;}if(id==="conjurador"){openEnemyGrimoire(liveEnemy);return;}if(id==="investida"){state.investidaArmed=true;state.investidaUsedRound=round;saveTableCampaign();addSystemChatMessage(`${liveEnemy.name} preparou Investida. O próximo dano recebe +1 dado.`);openEnemyControlSheet((currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(liveEnemy.enemyId||liveEnemy.id))||liveEnemy,position);return;}if(id==="esquiva-maior"){state.esquivaMaiorArmed=true;saveTableCampaign();addSystemChatMessage(`${liveEnemy.name} preparou Esquiva Maior. Ela será ativada somente se a criatura escolher Esquivar como reação.`);openEnemyControlSheet((currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(liveEnemy.enemyId||liveEnemy.id))||liveEnemy,position);return;}if(id==="mordida-feroz"){const message=latestSuccessfulStrongAttack(liveEnemy),target=message?.attackApplication?.targetCharacterId?getLiveCharacter(message.attackApplication.targetCharacterId):null;if(!message||!target)return;const enemyResult=rollEnemyTrainedTest(liveEnemy,"Manobra"),playerRoll=rollCharacterManobra(target);if(!enemyResult||!playerRoll.result)return;state.mordidaLastUsedRound=round;message.mordidaFerozUsed=true;saveTableCampaign();addRollChatMessage(`Mordida Feroz • ${liveEnemy.name}`,enemyResult.formula,enemyResult.total,enemyRollDetail(enemyResult));addRollChatMessage(`Resistência de Manobra • ${target.name}`,playerRoll.formula,playerRoll.result.total,enemyRollDetail(playerRoll.result));if(enemyResult.total>=playerRoll.result.total){target.conditions=Array.isArray(target.conditions)?target.conditions:[];target.conditions=target.conditions.filter(condition=>normalizeEnemyAbilityId(typeof condition==="string"?condition:condition.id||condition.name)!=="caido");target.conditions.push({id:"caido",name:"Caído",description:`Derrubado por ${liveEnemy.name}. Use Testar Manobra para se levantar.`,source:"mordida-feroz",escapeEnemyId:liveEnemy.enemyId||liveEnemy.id});saveDamagedCharacter(target);addSystemChatMessage(`${liveEnemy.name} venceu a disputa de Manobra. ${target.name} recebeu Caído.`);}else addSystemChatMessage(`${target.name} venceu a disputa de Manobra e resistiu à Mordida Feroz.`);openEnemyControlSheet((currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(liveEnemy.enemyId||liveEnemy.id))||liveEnemy,position);}}
 function npcRound(){return Math.max(0,Number(currentTableCampaign?.combat?.round)||0);}
 function npcAssistMap(){currentTableCampaign.combat=currentTableCampaign.combat||{};currentTableCampaign.combat.npcAssists=currentTableCampaign.combat.npcAssists||{};return currentTableCampaign.combat.npcAssists;}
@@ -10371,7 +10428,7 @@ function answerEnemyAttackReaction(reactionType){
     enemy.status.paAtual=Math.max(0,currentPA-cost);enemy.paAtual=enemy.status.paAtual;
     if(!request.desprevenido&&spendPreparedReaction(enemy,"reacao-esquiva"))finalDefense+=5;
     const preparedCounter=takeCounter(enemy,request,"enemy");
-    const hit=Number(request.attackResult)>=finalDefense;
+    const hit=!consumeMiragem(enemy)&&Number(request.attackResult)>=finalDefense;
     if(hit){enemy.combatPressure=pressure+2;}
     request.active=false;request.resolved=true;request.hit=hit;request.reaction={type:reactionType,name:majorTriggered?"Esquiva Maior":reactionName,paCost:cost,baseDefense,finalDefense,baseRD,reactionRD,majorTriggered,answeredAt:Date.now()};
     const message=(currentTableCampaign.chatMessages||[]).find(item=>item.id===request.messageId);if(message){message.applied=true;message.appliedAt=Date.now();message.attackApplication={targetEnemyId:enemy.enemyId||enemy.id,targetName:enemy.name||"Ameaça",attackResult:Number(request.attackResult)||0,finalDefense,reaction:majorTriggered?"Esquiva Maior":reactionName,hit};}
@@ -11628,6 +11685,7 @@ else if(reactionType === "counter"){
     }
 
 
+    const mirrored=consumeMiragem(character);
     const preparedCounter=takeCounter(character,request,"player");
     if(!request.desprevenido&&spendPreparedReaction(character,"reacao-esquiva"))finalDefense+=5;
     character.status.paAtual =
@@ -11679,7 +11737,7 @@ else if(reactionType === "counter"){
         Empate pertence ao atacante.
     */
 
-    request.hit =
+    request.hit = !mirrored &&
         Number(
             request.attackResult
         ) >=
@@ -12711,7 +12769,7 @@ function bodyDamageParts(target,type){
 }
 function applyDamageAmountToBodyPart(current,remaining){return Math.min(Math.max(0,Number(current)||0),Math.max(0,Number(remaining)||0));}
 function startBodyDamageDistribution(type,target,originalDamage,damageReduction){
-    const reducedDamage=ampararDamage(target,Math.max(0,originalDamage-damageReduction)),temporaryBefore=type==="player"?Math.max(0,Number(target.body?.temporaryPV)||0,Number(target.status?.pvTemp)||0):0,temporaryAbsorbed=Math.min(temporaryBefore,reducedDamage);
+    const reducedDamage=ampararDamage(target,Math.max(0,originalDamage-damageReduction)),temporaryBefore=Math.max(0,Number(target.body?.temporaryPV)||0,Number(target.status?.pvTemp)||0),temporaryAbsorbed=Math.min(temporaryBefore,reducedDamage);
     saveConditionModel(target,type);
     pendingBodyDamageApplication={type,targetId:type==="player"?target.id:(target.enemyId||target.id),messageId:pendingDamageApplication.messageId,attackName:pendingDamageApplication.attackName,originalDamage,damageReduction,reducedDamage,temporaryBefore,temporaryAbsorbed,remaining:reducedDamage-temporaryAbsorbed,allocations:{}};
     cancelDamageTargetSelection();
@@ -12750,6 +12808,7 @@ function allocatePendingBodyDamage(partId){
 function finishBodyDamageDistribution(){
     const state=pendingBodyDamageApplication,target=getPendingBodyDamageTarget();if(!state||!target)return;
     bodyDamageParts(target,state.type).forEach(part=>{const amount=Number(state.allocations[part.id])||0;if(!amount)return;if(part.state.type==="prosthetic")part.state.currentPV=Math.max(0,part.current-amount);else target.body[part.id]=Math.max(0,part.current-amount);});
+    if(state.type==="enemy")absorbThreatTemporaryPV(target,state.temporaryAbsorbed);
     if(state.type==="player"&&state.torsoSurvived)target.body.chest=1;
     if(state.type==="player"){target.status=target.status||{};target.body.temporaryPV=Math.max(0,state.temporaryBefore-state.temporaryAbsorbed);target.status.pvTemp=target.body.temporaryPV;if(window.ECO_SHEET_V3){const vitalLoss=Object.entries(state.allocations).reduce((sum,[part,amount])=>sum+(["leftArm","rightArm","leftLeg","rightLeg"].includes(part)?Math.ceil((Number(amount)||0)*.75):(Number(amount)||0)),0);target.status.pvAtual=Math.max(0,(Number(target.status.pvAtual)||0)-vitalLoss);target.body.chest=target.status.pvAtual;window.ECO_SHEET_V3.afterDamage(target)}else saveDamagedCharacter(target);const sourceMessage=(currentTableCampaign.chatMessages||[]).find(item=>item.id===state.messageId);applyApplicatorCondition(target,sourceMessage?.enemyInstanceId);}else{const remainingBodyPV=bodyDamageParts(target,"enemy").reduce((sum,part)=>sum+Math.max(0,Number(part.current)||0),0);if(remainingBodyPV<=0)triggerEnemyLastBreath(target);saveTableCampaign();}
     const context=currentTableCampaign.combat?.damageContext,wideRequestId=context?.wideAttack===true?context.attackRequestId:null;if(context?.active===true){context.active=false;context.consumed=true;context.consumedAt=Date.now();}
@@ -12788,7 +12847,7 @@ function applyDamageToEnemy(enemy){
     if(enemy.lifeMode==="body"){startBodyDamageDistribution("enemy",enemy,originalDamage,damageReduction);return;}
     enemy.status=enemy.status&&typeof enemy.status==="object"?enemy.status:{};
     const before=Math.max(0,Number(enemy.status.pvAtual??enemy.pv)||0);
-    enemy.status.pvAtual=Math.max(0,before-finalDamage);
+    enemy.status.pvAtual=Math.max(0,before-absorbThreatTemporaryPV(enemy,finalDamage));
     enemy.status.pvMax=Math.max(0,Number(enemy.status.pvMax??enemy.pv)||0);
     if(enemy.status.pvAtual<=0)triggerEnemyLastBreath(enemy);
     const wideRequestId=contextMatches&&context.wideAttack===true?context.attackRequestId:null;if(contextMatches){context.active=false;context.consumed=true;context.consumedAt=Date.now();}
