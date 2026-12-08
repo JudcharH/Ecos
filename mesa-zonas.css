@@ -10,7 +10,7 @@
 #zoneMasterCamera .read-pv,#zoneMasterCamera [data-camera=hp]{background:#204b3e;color:white}
 #zoneMasterCamera .read-pm{background:#234c66;color:#daf4ff}
 .zone-status.zone-status,body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){
- display:grid;grid-template-columns:auto auto auto;grid-template-areas:"swap pm def" "swap hp hp" "reaction pa extra" ". eco menu";top:auto;right:auto;bottom:1rem;left:1rem;align-items:center;gap:.18rem .32rem;width:max-content;background:linear-gradient(135deg,#15101eef,#20182bed);border:1px solid #655275;border-radius:.55rem;padding:.4rem
+ display:grid;grid-template-columns:auto auto auto;grid-template-areas:"swap pm def" "swap hp hp" ". pa reaction" "extra eco menu";top:auto;right:auto;bottom:1rem;left:1rem;align-items:center;gap:.18rem .32rem;width:max-content;background:linear-gradient(135deg,#15101eef,#20182bed);border:1px solid #655275;border-radius:.55rem;padding:.4rem
 }
 :is(.zone-status,#zoneMasterCamera) :is([data-camera=cycle],[data-zone=allies]){grid-area:swap;font-size:1rem;padding:.28rem}
 :is(.zone-status,#zoneMasterCamera) :is([data-v3=pv],.master-hp-stack,.read-pv){grid-area:hp;text-align:center;min-width:8rem}
@@ -114,4 +114,4 @@ body.cinematic-master #cinematicFormation .cinematic-entity-result{display:none!
 .combat-tray .eco-chain-lock{position:relative;overflow:hidden;isolation:isolate;opacity:.85;color:#a99caf;background:#211c27;cursor:not-allowed}
 .combat-tray .eco-chain-lock::after{content:"";position:absolute;inset:50% -20% auto;height:12px;transform:translateY(-50%) rotate(-12deg);background:repeat-x center/26px 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 12'%3E%3Cg fill='none' stroke='%23b9abc1' stroke-width='2'%3E%3Crect x='1' y='2' width='16' height='8' rx='4'/%3E%3Cpath d='M12 6h13'/%3E%3C/g%3E%3C/svg%3E");pointer-events:none}
 
-.zone-status [data-zone="reaction"],#zoneMasterCamera [data-camera="reaction"]{grid-area:reaction;justify-self:end}
+.zone-status [data-zone="reaction"],#zoneMasterCamera [data-camera="reaction"]{grid-area:reaction;justify-self:stretch;width:100%;box-sizing:border-box}
