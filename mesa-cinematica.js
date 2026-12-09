@@ -56,6 +56,42 @@ function entityForSlot(slot){
     const entity=slot.dataset.actorKey?(list||[]).find(item=>String(item.characterId||item.enemyId||item.id)===slot.dataset.actorKey):(list||[]).find(item=>Number(item.position)===position);
     return entity?{entity,type,position}:null;
 }
+function openTokenConditions(selection,x,y){
+    document.getElementById("eco-token-conditions")?.remove();
+    const {entity,type}=selection,id=entity.characterId||entity.enemyId||entity.id;
+    const menu=document.createElement("div");
+    menu.id="eco-token-conditions";menu.popover="auto";
+    menu.setAttribute("aria-label","Condições de "+(entity.name||"participante"));
+    const add=document.createElement("button");
+    add.type="button";add.textContent="＋ Adicionar condição";menu.append(add);
+    const place=()=>{
+        const box=menu.getBoundingClientRect();
+        menu.style.left=Math.max(6,Math.min(x,innerWidth-box.width-6))+"px";
+        menu.style.top=Math.max(6,Math.min(y,innerHeight-box.height-6))+"px";
+    };
+    add.onclick=()=>{
+        const title=document.createElement("strong");
+        title.textContent=entity.name||"Adicionar condição";menu.replaceChildren(title);
+        const list=document.createElement("div");list.className="eco-token-condition-list";menu.append(list);
+        for(const definition of ENEMY_CONDITION_CATALOG){
+            const choice=document.createElement("button");
+            choice.type="button";choice.textContent=definition.icon+" "+definition.name;choice.title=definition.description;
+            choice.onclick=()=>{
+                if(currentTableRole!=="master")return;
+                const actor=combatModel(type,id);if(!actor)return;
+                menu.hidePopover();
+                if(["protetor","protegido"].includes(definition.id)){chooseProtection(actor,type,definition.id);return;}
+                if(type==="enemy")addConditionToEnemy(actor,definition);
+                else appendTableCondition(actor,definition);
+                saveConditionModel(actor,type);renderHud();focusMasterStage();
+            };
+            list.append(choice);
+        }
+        place();list.firstElementChild?.focus({preventScroll:true});
+    };
+    menu.addEventListener("toggle",()=>{if(!menu.matches(":popover-open"))menu.remove()});
+    document.body.append(menu);menu.showPopover();place();add.focus({preventScroll:true});
+}
 function selectMasterPlayer(selection){
     const slots=[...document.querySelectorAll('#cinematicFormation .cinematic-slot[data-cinematic-type="player"]')];
     const i=slots.findIndex(slot=>slot.dataset.actorKey===String(selection.entity.characterId));
@@ -124,7 +160,7 @@ function decorateTokens(){
         slot.classList.add("occupied");
         if(typeof isEntityCurrentTurn==="function"&&isEntityCurrentTurn(found.entity,found.type))slot.classList.add("current-turn");
         slot.style.setProperty("--entity-size",enemySize);
-        slot.onclick=event=>{event.preventDefault();event.stopPropagation();const current=entityForSlot(slot);if(!current)return;const playArea=document.querySelector(".table-play-area");if(pendingEnemyAbilityTarget){resolveEnemyAbilityTargetRouter(current.type,current.entity);return}if(playArea?.classList.contains("selecting-damage-target")&&pendingDamageApplication){applyPendingDamageToTarget(current.type,current.entity);return}if(playArea?.classList.contains("selecting-attack-target")&&pendingAttackApplication){applyPendingAttackToTarget(current.type,current.entity);return}if(pendingDamageApplication){applyPendingDamageToTarget(current.type,current.entity);return}if(pendingAttackApplication){applyPendingAttackToTarget(current.type,current.entity);return}if(currentTableRole==="master"){if(current.type==="enemy"){const enemies=currentTableCampaign?.enemies||[],index=enemies.findIndex(enemy=>String(enemy.enemyId||enemy.id)===String(current.entity.enemyId||current.entity.id));if(index>=0)masterPreviewIndex=index;masterControlledEnemyId=current.entity.enemyId||current.entity.id;cinematicSelection=null;renderHud()}else if(current.type==="player"){selectMasterPlayer(current)}return}};
+        slot.onclick=event=>{event.preventDefault();event.stopPropagation();const current=entityForSlot(slot);if(!current)return;const playArea=document.querySelector(".table-play-area");if(pendingEnemyAbilityTarget){resolveEnemyAbilityTargetRouter(current.type,current.entity);return}if(playArea?.classList.contains("selecting-damage-target")&&pendingDamageApplication){applyPendingDamageToTarget(current.type,current.entity);return}if(playArea?.classList.contains("selecting-attack-target")&&pendingAttackApplication){applyPendingAttackToTarget(current.type,current.entity);return}if(pendingDamageApplication){applyPendingDamageToTarget(current.type,current.entity);return}if(pendingAttackApplication){applyPendingAttackToTarget(current.type,current.entity);return}if(currentTableRole==="master"){if(current.type==="enemy"){const enemies=currentTableCampaign?.enemies||[],index=enemies.findIndex(enemy=>String(enemy.enemyId||enemy.id)===String(current.entity.enemyId||current.entity.id));if(index>=0)masterPreviewIndex=index;masterControlledEnemyId=current.entity.enemyId||current.entity.id;cinematicSelection=null;renderHud()}else if(current.type==="player"){selectMasterPlayer(current)}openTokenConditions(current,event.clientX,event.clientY);return}};
     });
     // Combatants occupy individual scene entries regardless of size.
 }
@@ -198,7 +234,7 @@ function focusMasterStage(){
  const temp=Number(s.pvTemp??v.pvTemp)||0,hp=temp?"TEMP "+temp:(s.pvAtual??m?.pvAtual??m?.pv??"—");
  nav.innerHTML='<button data-camera="cycle" aria-label="Alternar visão">↻</button><b class="read-pv">PV '+esc(hp)+'</b>'+(masterCamera.side==='enemy'&&m?'<button data-camera="reaction">Reação</button>':'')+'<b class="read-pa">PA '+esc(v.paAtual??s.paAtual??m?.paAtual??m?.pa??"—")+'</b>'+(masterCamera.side==='player'&&conditionStacks(m,"controlado")?'<button data-camera="control" data-actor="'+esc(m.characterId||m.id)+'">Controlar</button>':'')+'<div class="eco-status-top">'+((human||masterCamera.side==="player")?'<b class="read-pm">PM '+esc(v.pmAtual??s.pmAtual??m?.pmAtual??m?.pm??"—")+'</b>':'')+window.ECO_ZONES.conditionIcons(m?.conditions||v.conditions)+'<button class="shield" data-camera="defense">♢ DEF '+esc(v.defense??m?.defense?.total??m?.defense??"—")+'</button></div><button data-camera="flip">Inverter lado</button>';
  if(masterCamera.side==="enemy"&&m){const cell=nav.querySelector("b"),stack=document.createElement("div");stack.className="master-hp-stack";stack.innerHTML='<button data-camera="hp">PV '+esc(m.lifeMode==="body"?bodyDamageParts(m,"enemy").reduce((n,p)=>n+p.current,0):hp)+'</button><i data-eco-anchor hidden></i>';cell.replaceWith(stack);window.ECO_THREAT_AI?.mount(stack,m,focusMasterStage);}
- nav.insertAdjacentHTML("beforeend",'<button data-camera="wheel">Menu</button>'+(masterWheel?masterWheelHtml():""));
+ if(masterWheel)nav.insertAdjacentHTML("beforeend",masterWheelHtml());
  scheduleResultRender();
 }
 function portraitForParticipant(participant){
