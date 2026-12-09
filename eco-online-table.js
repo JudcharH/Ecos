@@ -63,7 +63,8 @@ function projectSheet(c){
         defense:{total:integer(c.defense?.total??status.defense)},
         combatPressure:integer(c.combatPressure),
         status:Object.fromEntries(["pvAtual","pvMax","pmAtual","pmMax","paAtual","paMax","defense","rd","pvTemp"].map(key=>[key,integer(status[key])])),
-        conditions:(Array.isArray(c.conditions)?c.conditions:[]).slice(0,40).map(v=>typeof v==="string"?str(v):{id:str(v?.id),name:str(v?.name),stacks:Math.max(1,integer(v?.stacks,100)),source:str(v?.source),locked:!!v?.locked,pairId:str(v?.pairId),partnerType:str(v?.partnerType),partnerId:str(v?.partnerId),weapons:(Array.isArray(v?.weapons)?v.weapons:[]).slice(0,100).map(w=>({name:str(w.name),damage:str(w.damage),skill:str(w.skill),damageType:str(w.damageType)}))}).filter(Boolean),
+        perceptionBonus:Number(c.perceptionBonus)||0,
+        conditions:(Array.isArray(c.conditions)?c.conditions:[]).slice(0,40).map(v=>typeof v==="string"?str(v):{id:str(v?.id),name:str(v?.name),stacks:Math.max(1,integer(v?.stacks,100)),stealth:Number(v?.stealth)||0,expiresRound:integer(v?.expiresRound),source:str(v?.source),locked:!!v?.locked,pairId:str(v?.pairId),partnerType:str(v?.partnerType),partnerId:str(v?.partnerId),weapons:(Array.isArray(v?.weapons)?v.weapons:[]).slice(0,100).map(w=>({name:str(w.name),damage:str(w.damage),skill:str(w.skill),damageType:str(w.damageType)}))}).filter(Boolean),
         skills:skills.slice(0,50).map(v=>({name:str(v?.name||v?.id),training:str(v?.training||v?.treino,24),bonus:integer(v?.bonus,100),penalty:integer(v?.penalty??v?.penalidade,100)})),
         attacks:attacks.slice(0,30).map(v=>({
             name:str(v?.name),attack:str(v?.attack||v?.roll,100),damage:str(v?.damage||v?.dano,100),
@@ -93,7 +94,7 @@ function project(c){
     return {
         players:(c.players||[]).filter(v=>v.characterId).slice(0,12).map(v=>({...player(v,str(v.characterId)),sheetId:str(v.sheetId||v.remoteCharacterId,100)})),
         enemies:(c.enemies||[]).filter(v=>pos(v.position)&&(v.enemyId||v.id)).slice(0,12).map(v=>({
-            enemyId:str(v.enemyId||v.id),name:str(v.name)||"Ameaça",position:pos(v.position),
+            enemyId:str(v.enemyId||v.id),name:str(v.name)||"Ameaça",position:pos(v.position),conditions:visibleConditions(v.conditions),
             size:Math.max(1,Math.min(6,Math.trunc(Number(v.size)||1))),photo:asset(v.photo),type:str(v.type,20)
         })),
         npcs:(c.npcs||[]).slice(0,12).map(v=>({
@@ -106,7 +107,7 @@ function project(c){
     };
 }
 function visibleConditions(list){
-    return (Array.isArray(list)?list:[]).slice(0,40).filter(Boolean).map(entry=>typeof entry==="string"?str(entry):{id:str(entry.id),name:str(entry.name),stacks:Math.max(1,integer(entry.stacks,100))});
+    return (Array.isArray(list)?list:[]).slice(0,40).filter(Boolean).map(entry=>typeof entry==="string"?str(entry):{id:str(entry.id),name:str(entry.name),stealth:Number(entry.stealth)||0,expiresRound:integer(entry.expiresRound),stacks:Math.max(1,integer(entry.stacks,100))});
 }
 function projectCombat(combat={},rollMessages=[]){
     const participants=list=>(Array.isArray(list)?list:[]).slice(0,24).filter(v=>["player","enemy"].includes(v?.type)).map(v=>{
@@ -300,7 +301,7 @@ function safeDamageFormula(value){
 }
 function prepareStrike(sheet,index,target){
     const attack=sheet.attacks[index];
-    if(!attack||attack.isHealing||!target||!pos(target.position)||Number(target.status?.pvAtual??target.pv??1)<=0||
+    if(!attack||attack.isHealing||!target||!seesCombatTarget(sheet,target)||!pos(target.position)||Number(target.status?.pvAtual??target.pv??1)<=0||
         (String(attack.skill).toLowerCase()==="luta" && sheet.combatZone>0))return null;
     const formula=safeDamageFormula(resolveCharacterFormula(attack.damage,sheet));
     return formula?{attack,formula}:null;
@@ -329,7 +330,7 @@ function chooseStrike(index,kind){
     if(!s||s.owner||s.auth.currentUser?.uid!==s.uid||!key||!canPassCurrentTurn()||!attack||attack.isHealing){
         status("Espere seu turno para atacar na mesa online.");return true;
     }
-    const targets=(currentTableCampaign.enemies||[]).filter(v=>pos(v.position)&&(String(attack.skill).toLowerCase()!=="luta"||!character.combatZone)&&(!window.ECO_ZONES?.targetId||String(v.enemyId||v.id)===window.ECO_ZONES.targetId));
+    const targets=(currentTableCampaign.enemies||[]).filter(v=>pos(v.position)&&seesCombatTarget(character,v)&&(String(attack.skill).toLowerCase()!=="luta"||!character.combatZone)&&(!window.ECO_ZONES?.targetId||String(v.enemyId||v.id)===window.ECO_ZONES.targetId));
     const target=targets[0];if(!target){status("Nenhuma ameaça visível no alcance.");return true}
     (async()=>{
         try{

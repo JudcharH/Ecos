@@ -10,7 +10,7 @@
  const enemies=()=> (currentTableCampaign.enemies||[]);
  const eid=e=>String(e?.enemyId||e?.id||"");
  const allies=()=> (currentTableCampaign.players||[]).filter(p=>p.characterId!==currentTableCharacter?.id&&p.name!==undefined);
- const specialIcons={silenciado:"🤐",protetor:"🛡️",protegido:"☂️",morrendo:"💔",traumatizado:"⚠️",surdo:"👂",miragem:"🪞",transformado:"🦋",morto:"💀","reacao-esquiva":"💨","reacao-amparar":"🤲","reacao-contra-golpe":"⚔️"};
+ const specialIcons={furtivo:"🥷",atento:"👀",silenciado:"🤐",protetor:"🛡️",protegido:"☂️",morrendo:"💔",traumatizado:"⚠️",surdo:"👂",miragem:"🪞",transformado:"🦋",morto:"💀","reacao-esquiva":"💨","reacao-amparar":"🤲","reacao-contra-golpe":"⚔️"};
  function conditionIcons(conditions=[],actorId="",type="player",editable=false){
    const active=new Map();
    for(const entry of conditions||[]){
@@ -22,7 +22,7 @@
      const name=definition?.name||entry.name||String(raw).replace(/-/g," ");
      const extra={miragem:"O próximo ataque erra e consome uma carga.",transformado:"+2 Corpo e Foco, 25 PV temporários ao transformar. Por turno, gasta 4 PM e regenera PV iguais ao Corpo.",morto:"O Coração chegou a zero."};
      const reaction=combatReactions.find(r=>r.id===id);
-     const row=active.get(id)||{id,name,description:definition?.description||reaction?.description||entry.description||extra[id]||name,icon:specialIcons[id]||definition?.icon||entry.icon||"◆",count:0};
+     const row=active.get(id)||{id,name,description:id==="furtivo"?"Furtividade "+entry.stealth+" • Percepção igual ou maior permite atacar.":definition?.description||reaction?.description||entry.description||extra[id]||name,icon:specialIcons[id]||definition?.icon||entry.icon||"◆",count:0};
      row.count+=Math.max(1,Number(entry.stacks)||1);
      active.set(id,row);
    }
