@@ -24,7 +24,7 @@ function selectAction(enemy,players,combat,messages,reserve=0){
     const options=[];
     for(const player of players){
         const position=Number(player.position),character=getLiveCharacter(player.characterId)||(player.onlinePresence?window.ECO_ONLINE_TABLE?.targetModel(player.characterId):null);
-        if(!character||!Number.isInteger(position)||position<1||position>6||isDeadAbilityTarget(character))continue;
+        if(!character||!seesCombatTarget(enemy,character)||!Number.isInteger(position)||position<1||position>6||isDeadAbilityTarget(character))continue;
         if(lock?.active&&Number(lock.round)===Number(combat.round)&&String(lock.characterId)!==String(player.characterId))continue;
         const status=conditions(character);
         if(pa<(status.includes("protegido")?2:1))continue;
