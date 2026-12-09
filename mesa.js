@@ -6273,6 +6273,7 @@ function rollCharacterTrainedTest(trainingValue,modifier=0){
     return{total:principalRoll+trainingTotal+numericModifier,formula,details,critical,principalRoll,trainingFormula,trainingTotal};
 }
 function rollEnemySkill(enemy,name,metadata={}){
+    if(normalizeEnemyAbilityId(name)==="percepcao"){addSystemChatMessage(enemy.name+" • Percepção "+naturalPerception(enemy));return null;}
     const result=rollEnemyTrainedTest(enemy,name);if(!result)return null;
     const flatBonus=Number(metadata.flatBonus)||0;if(flatBonus){result.total+=flatBonus;result.formula+=`+${flatBonus}`;result.details.push({type:"number",value:flatBonus});}
     if(result.critical&&metadata.rollKind==="attack"){
@@ -6342,11 +6343,45 @@ function sustainTransformation(actor,type){
 function conditionAttribute(actor,key,value){
     let penalty=conditionStacks(actor,"enjoado")?1:0;
     if(key==="corpo"){
+        if(conditionStacks(actor,"caido"))penalty+=3;
         if(conditionStacks(actor,"imobilizado"))penalty+=4;
         if(conditionStacks(actor,"envenenamento"))penalty++;
     }
     if(key==="foco"&&conditionStacks(actor,"lento"))penalty+=4;
     return Math.max(0,value+(["corpo","foco"].includes(key)&&conditionStacks(actor,"transformado")?2:0)-penalty);
+}
+function naturalPerception(actor){
+    const round=Number(currentTableCampaign?.combat?.round)||1;
+    const alert=(actor?.conditions||[]).some(c=>c?.id==="atento"&&Number(c.expiresRound)>round);
+    return Math.max(0,10+(Number(actor?.perceptionBonus)||0)+(alert?5:0)-conditionSkillPenalty(actor,"Percepção"));
+}
+function seesCombatTarget(observer,target){
+    const hidden=(target?.conditions||[]).find(c=>c?.id==="furtivo");
+    return !hidden||naturalPerception(observer)>=Number(hidden.stealth);
+}
+function clearAwarenessConditions(round){
+    const participants=[...(currentTableCampaign.players||[]).map(p=>["player",p.characterId]),...(currentTableCampaign.enemies||[]).map(e=>["enemy",e.enemyId||e.id])];
+    for(const [type,id] of participants){
+        const actor=combatModel(type,id);
+        if(!actor?.conditions)continue;
+        const active=actor.conditions.filter(c=>!(c?.id==="atento"&&(round===null||Number(c.expiresRound)<=round))&&!(round===null&&c?.id==="furtivo"));
+        if(active.length===actor.conditions.length)continue;
+        actor.conditions=active;saveConditionModel(actor,type);
+    }
+}
+function awarenessReaction(actor,enemy,id){
+    let entry;
+    if(id==="atento"){
+        entry={id,name:"Atento",expiresRound:(Number(currentTableCampaign.combat?.round)||1)+2,description:"+5 em Percepção por duas rodadas."};
+    }else{
+        const skill=Array.isArray(actor.skills)?actor.skills.find(s=>normalizeEnemyAbilityId(s.id||s.name)==="discreto"):null;
+        const result=enemy?rollEnemyTrainedTest(actor,"Discreto"):rollCharacterTrainedTest(skill?.training||skill?.treino||"0",window.ECO_SHEET_V3.effectiveAttribute(actor,"foco")+(Number(skill?.bonus)||0)+window.ECO_SHEET_V3.itemSkillBonus(actor,"Discreto")-Math.abs(Number(skill?.penalty)||0));
+        if(!result)return false;
+        entry={id:"furtivo",name:"Furtivo",stealth:result.total,description:"Requer Percepção "+result.total+" para ser visto e atacado."};
+    }
+    actor.conditions=(actor.conditions||[]).filter(c=>c?.id!==entry.id);
+    actor.conditions.push(entry);
+    return true;
 }
 function conditionSkillPenalty(actor,name){
     const skill=normalizeEnemyAbilityId(name);
@@ -6453,6 +6488,8 @@ function counterWeapons(actor,enemy){
     return (actor.attacks||actor.quickAttacks||[]).filter(a=>!a.isHealing&&a.damage);
 }
 const combatReactions=[
+    {id:"furtivo",name:"Esqueirar",description:"Rola Discreto. Só pode atacar você quem alcançar o resultado com Percepção."},
+    {id:"atento",name:"Atento",description:"+5 em Percepção por duas rodadas."},
     {id:"reacao-esquiva",name:"Esquiva",description:"+5 Defesa contra um ataque."},
     {id:"reacao-amparar",name:"Amparar",description:"Reduz à metade o dano após a RD."},
     {id:"reacao-contra-golpe",name:"Contra-golpe",description:"Contra-ataca o agressor, que fica Desprevenido para esse ataque."}
@@ -6478,12 +6515,12 @@ function deliverCounter(counter){
     if(!counter)return;
     const {weapon,type,targetType}=counter;
     const actor=combatModel(type,counter.actorId),target=combatModel(targetType,counter.targetId);
-    if(!actor||!target)return;
+    if(!actor||!target||!seesCombatTarget(actor,target))return;
     const skill=(Array.isArray(actor.skills)?actor.skills:[]).find(s=>normalizeEnemyAbilityId(s.name)===normalizeEnemyAbilityId(weapon.skill));
     const attr=skill?.attribute||enemySkillAttribute(weapon.skill);
     const roll=type==="enemy"?rollEnemyTrainedTest(actor,weapon.skill):rollCharacterTrainedTest(skill?.training||"0",conditionAttribute(actor,attr,Number(actor.attributes?.[attr])||0)+(Number(skill?.bonus)||0)-(Number(skill?.penalty)||0)-conditionSkillPenalty(actor,weapon.skill));
     if(!roll)return;
-    const defense=Math.max(0,Number(target.defense?.total??target.defense??0)-(Number(target.combatPressure)||0));
+    const defense=Math.max(0,Number(target.defense?.total??target.defense??0)-(Number(target.combatPressure)||0)-(targetType==="enemy"&&conditionStacks(target,"caido")?3:0));
     addRollChatMessage("Contra-golpe • "+actor.name+" • "+weapon.name+" contra "+target.name+" (Desprevenido)",roll.formula,roll.total,enemyRollDetail(roll));
     const liveTarget=combatModel(targetType,counter.targetId)||target;
     if(consumeMiragem(liveTarget)){saveConditionModel(liveTarget,targetType);return;}
@@ -6518,7 +6555,8 @@ function openPreparedReactions(actor,enemy=false){
         const reaction=combatReactions[Number(button.dataset.prepareReaction)];
         actor.conditions||=[];
         const entry=actor.conditions.find(item=>item?.id===reaction.id);
-        if(entry)entry.stacks=Math.max(1,Number(entry.stacks)||1)+1;
+        if(["atento","furtivo"].includes(reaction.id)){if(!awarenessReaction(actor,enemy,reaction.id))return;}
+        else if(entry)entry.stacks=Math.max(1,Number(entry.stacks)||1)+1;
         else actor.conditions.push({...reaction,stacks:1});
         actor.status||={};
         if(reaction.id==="reacao-contra-golpe"){
@@ -6530,6 +6568,7 @@ function openPreparedReactions(actor,enemy=false){
         if(enemy){actor.paAtual=pa-1;saveTableCampaign();}
         else window.ECO_SHEET_V3.persist(actor);
         closeCurrentPanel();
+        if(reaction.id==="furtivo")addSystemChatMessage(actor.name+" se esgueirou. Discreto: "+actor.conditions.find(c=>c.id==="furtivo").stealth+".");
         document.dispatchEvent(new Event("eco:v3-render"));
     });
 }
@@ -6551,7 +6590,7 @@ const ENEMY_CONDITION_CATALOG=[
     {id:"chamas",name:"Chamas",icon:"🔥",stackable:true,description:"Sofre 1d6 de Energia por acúmulo a cada rodada. Defesa −2 enquanto em chamas, independentemente dos acúmulos."},
     {id:"paralisia",name:"Paralisia",icon:"⚡",description:"Perde o próximo turno. A condição termina ao perder o turno."},
     {id:"imobilizado",name:"Imobilizado",icon:"⛓️",description:"Corpo −4, até o mínimo de zero."},
-    {id:"caido",name:"Caído",icon:"⬇️",description:"Recebe penalidade física e na Defesa."},
+    {id:"caido",name:"Caído",icon:"⬇️",description:"Corpo −3 e Defesa −3."},
     {id:"enjoado",name:"Enjoado",icon:"🤢",description:"Corpo, Foco e Nexo −1."},
     {id:"morrendo",name:"Morrendo",icon:"🩸",description:"Ao zerar PV, recebe Paralisia por um turno e Sangramento enquanto estiver Morrendo."},
     {id:"machucado",name:"Machucado",icon:"🩹",description:"Ativa a aparência machucada."},
@@ -9060,6 +9099,7 @@ function passTableRound(){
         );
 
 
+    clearAwarenessConditions(combat.round);
     combat.currentTurnIndex =
         0;
 
@@ -9149,6 +9189,7 @@ function endTableCombat(){
     }
 
 
+    clearAwarenessConditions(null);
     (currentTableCampaign.enemies||[]).forEach(enemy=>{enemy.abilityState={};});
 
     currentTableCampaign.combat =
@@ -10289,6 +10330,8 @@ function applyPendingAttackToTarget(
 
     }
     if(type==="player"||type==="enemy"){
+        const observer=pendingAttackApplication.attackerEnemyId?combatModel("enemy",pendingAttackApplication.attackerEnemyId):combatModel("player",pendingAttackApplication.attackerCharacterId)||currentTableCharacter;
+        if(!seesCombatTarget(observer,combatModel(type,entity.characterId||entity.enemyId||entity.id))){addLocalAttackNotice("Percepção insuficiente para atacar esse alvo furtivo.");return;}
         const redirected=protectionTarget(type,entity);
         if(redirected?.entity){type=redirected.type;entity=redirected.entity;}
     }
@@ -10415,7 +10458,7 @@ function answerEnemyAttackReaction(reactionType){
     const request=currentTableCampaign.combat?.pendingEnemyAttack,enemy=(currentTableCampaign.enemies||[]).find(item=>String(item.enemyId||item.id)===String(request?.targetEnemyId));
     if(!request||!enemy||request.active!==true)return;
     enemy.status=enemy.status&&typeof enemy.status==="object"?enemy.status:{};
-    const pressure=Math.max(0,Number(enemy.combatPressure)||0),baseDefense=Math.max(0,(Number(enemy.defense)||0)-pressure-(conditionStacks(enemy,"chamas")?2:0)),baseRD=Math.max(0,Number(enemy.rd)||0),currentPA=Math.max(0,Number(enemy.status.paAtual??enemy.paAtual??enemy.pa)||0),state=enemyAbilityState(enemy),round=enemyCombatRound();
+    const pressure=Math.max(0,Number(enemy.combatPressure)||0),baseDefense=Math.max(0,(Number(enemy.defense)||0)-pressure-(conditionStacks(enemy,"chamas")?2:0)-(conditionStacks(enemy,"caido")?3:0)),baseRD=Math.max(0,Number(enemy.rd)||0),currentPA=Math.max(0,Number(enemy.status.paAtual??enemy.paAtual??enemy.pa)||0),state=enemyAbilityState(enemy),round=enemyCombatRound();
     let cost=0,finalDefense=baseDefense,reactionRD=baseRD,reactionName="Guardar",dodgeResult=null,majorTriggered=false;
     if(["dodge","block","counter"].includes(reactionType)){cost=1;if(currentPA<1)return;}
     if(reactionType==="surprised"){
@@ -12646,6 +12689,12 @@ function applyPendingDamageToTarget(
 
     }
     if(type==="player"||type==="enemy"){
+        const damage=pendingDamageApplication,context=currentTableCampaign.combat?.damageContext;
+        const confirmed=context?.active&&(type==="enemy"?context.targetEnemyId=== (entity.enemyId||entity.id):context.targetCharacterId===entity.characterId);
+        if(!confirmed&&!damage.isRitual&&(damage.attackerCharacterId||damage.attackerEnemyId)){
+            const observer=damage.attackerEnemyId?combatModel("enemy",damage.attackerEnemyId):combatModel("player",damage.attackerCharacterId);
+            if(!seesCombatTarget(observer,combatModel(type,entity.characterId||entity.enemyId||entity.id))){addLocalDamageNotice("O alvo está furtivo para o atacante.");return;}
+        }
         const redirected=protectionTarget(type,entity);
         if(redirected?.entity){type=redirected.type;entity=redirected.entity;}
     }
