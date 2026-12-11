@@ -133,3 +133,14 @@ body.cinematic-master #cinematicFormation .cinematic-entity-result{display:none!
 .eco-condition-detail p{font-size:.85rem;line-height:1.35;margin:.3rem 0}
 .eco-condition-detail button{margin-top:.25rem;border:1px solid #9c7082;border-radius:.3rem;padding:.25rem .65rem;color:#ffe5ed;background:#422c39;cursor:pointer}
 .eco-condition-detail button:disabled{opacity:.7;cursor:default}
+
+.table-scene:has(.atlas-map) :is(#cinematicHud,#cinematicInitiative,#cinematicFormation,#zoneMasterCamera,#narrativeStage,.scene-dark-overlay){display:none!important}
+.table-scene:has(.atlas-map) .scene-background{inset:0!important;padding:0}
+.table-scene:has(.atlas-map) .scene-background img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:center;transform:none!important}
+.eco-atlas{position:absolute;inset:0;z-index:12;pointer-events:none}
+.eco-atlas nav{position:absolute;top:.6rem;left:.6rem;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;max-width:95%;pointer-events:auto;color:white;background:#201a28ec;border-radius:.45rem;padding:.35rem}
+.eco-atlas nav:empty{display:none}
+.eco-atlas button{font:inherit;color:white;background:#2c2336;border:1px solid #91759f;border-radius:.4rem;padding:.35rem .65rem;cursor:pointer}
+.atlas-points{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:auto}
+.atlas-points.placing{cursor:crosshair}
+.eco-atlas .atlas-marker{position:absolute;transform:translate(-50%,-50%);width:1.7rem;height:1.7rem;padding:0;border:2px solid #efcfff;border-radius:50%;background:#573764;color:white;box-shadow:0 0 .5rem #210c32}

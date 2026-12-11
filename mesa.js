@@ -1504,9 +1504,9 @@ const ATTACK_REACTION_ABILITY_IDS = [
 ==========================================================*/
 
 let activeSceneObjectURL="";
-function activeTableSceneMode(){const mode=String(currentTableCampaign?.sceneMode||"combat");return["combat","dialogue","rest"].includes(mode)?mode:"combat"}
-function tableSceneForMode(mode=activeTableSceneMode()){const online=window.ECO_ONLINE_TABLE?.getScene(mode);if(online!==undefined)return online;const scenes=currentTableCampaign?.sceneBackgrounds||{};return scenes[mode]||(mode==="combat"?(currentTableCampaign?.scene||currentTableCampaign?.background||""):"")}
-function setTableSceneForMode(mode,value){currentTableCampaign.sceneBackgrounds=currentTableCampaign.sceneBackgrounds||{};currentTableCampaign.sceneBackgrounds[mode]=value;if(mode==="combat")currentTableCampaign.scene=value}
+function activeTableSceneMode(){const mode=String(currentTableCampaign?.sceneMode||"combat");return["combat","dialogue","rest","region","map"].includes(mode)?mode:"combat"}
+function tableSceneForMode(mode=activeTableSceneMode()){const online=window.ECO_ONLINE_TABLE?.getScene(mode);if(online!==undefined)return online;const scenes=currentTableCampaign?.sceneBackgrounds||{};if(atlasImageKey(mode)!==mode)return scenes[atlasImageKey(mode)]||"";return scenes[mode]||(mode==="combat"?(currentTableCampaign?.scene||currentTableCampaign?.background||""):"")}
+function setTableSceneForMode(mode,value){currentTableCampaign.sceneBackgrounds=currentTableCampaign.sceneBackgrounds||{};currentTableCampaign.sceneBackgrounds[atlasImageKey(mode)]=value;if(mode==="combat"&&atlasImageKey(mode)===mode)currentTableCampaign.scene=value}
 
 const CHARACTER_RD_TYPES=["mundana","balistico","perfuracao","corte","impacto","fogo","sangue","energia","morte","conhecimento","medo"];
 const MUNDANE_DAMAGE_TYPES=new Set(["corporal","balistico","perfuracao","corte","impacto"]);
@@ -1576,7 +1576,7 @@ async function loadScene(){
 
     const scene=tableSceneForMode();
 
-    if(!scene){renderEmptyScene();return;}
+    if(!scene){renderEmptyScene();renderAtlas();return;}
 
     let source=scene;
     if(String(scene).startsWith("eco-scene:")){
@@ -1604,9 +1604,8 @@ async function loadScene(){
     });
     image.addEventListener("error",()=>renderEmptyScene());
 
-    sceneBackground.appendChild(
-        image
-    );
+    sceneBackground.appendChild(image);
+    renderAtlas();
 
 }
 
@@ -3900,6 +3899,77 @@ function openAlliesPanel(){
 =                    MAPA
 ==========================================================*/
 
+const atlasLabels={region:"Região",map:"Mapa local",combat:"Combate",dialogue:"Diálogo",rest:"Descanso"};
+function atlasPage(){
+    const atlas=currentTableCampaign?.atlas;
+    return atlas?.pages?.[atlas.current]||null;
+}
+function atlasImageKey(mode){
+    const page=atlasPage();
+    return page?.mode===mode?"atlas-"+page.id:mode;
+}
+async function visitAtlasPage(id){
+    if(currentTableRole!=="master")return;
+    const atlas=currentTableCampaign.atlas,page=atlas?.pages?.[id];
+    if(!page)return;
+    atlas.current=id;currentTableCampaign.sceneMode=page.mode;
+    saveTableCampaign();closeCurrentPanel();await loadScene();renderCombatPositions();
+    document.dispatchEvent(new Event("eco:campaign-render"));renderAtlas();
+}
+function openRegion(){
+    currentTableCampaign.atlas||={current:"region",pages:{region:{id:"region",mode:"region",name:"Região",points:[]}}};
+    return visitAtlasPage("region");
+}
+function editAtlasPoint(page,x,y){
+    openTablePanel("PONTO DE INTERESSE","Adicionar ponto",'<form id="atlasPointForm" class="v3-form"><label>Nome<input name="name" maxlength="70" required></label><label>Descrição<textarea name="description" maxlength="500"></textarea></label><label>Destino<select name="mode">'+(page.mode==="region"?'<option value="map">Mapa local</option>':['combat','dialogue','rest'].map(m=>'<option value="'+m+'">'+atlasLabels[m]+'</option>').join(""))+'</select></label><button class="primary-button">Salvar ponto</button></form>');
+    document.getElementById("atlasPointForm").onsubmit=e=>{
+        e.preventDefault();const f=new FormData(e.target),name=String(f.get("name")).trim();if(!name)return;
+        const atlas=currentTableCampaign.atlas,parent=atlas?.pages[page.id];if(!parent||atlas.current!==page.id)return;
+        const id=crypto.randomUUID(),mode=String(f.get("mode"));
+        atlas.pages[id]={id,parent:page.id,mode,name,points:[]};
+        parent.points.push({x,y,id,name,description:String(f.get("description")||"")});
+        saveTableCampaign();closeCurrentPanel();renderAtlas();
+    };
+}
+let atlasLayoutObserver;
+function renderAtlas(){
+    const stage=document.querySelector(".table-scene");if(!stage)return;
+    const page=atlasPage(),mode=activeTableSceneMode();
+    const old=stage.querySelector(".eco-atlas"),imageNode=document.querySelector("#sceneBackground img");
+    const signature=JSON.stringify([currentTableCampaign?.id,page,mode,currentTableRole]);
+    if(old&&old.atlasSignature===signature&&old.atlasImage===imageNode)return;
+    old?.remove();atlasLayoutObserver?.disconnect();
+    if(!page||page.mode!==mode)return;
+    const master=currentTableRole==="master",map=["region","map"].includes(mode);
+    const root=document.createElement("div");root.atlasSignature=signature;root.atlasImage=imageNode;root.className="eco-atlas"+(map?" atlas-map":"");stage.append(root);
+    const bar=document.createElement("nav");root.append(bar);
+    function button(label,fn,parent=bar){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=fn;parent.append(b);return b}
+    if(master&&page.parent)button("‹ "+(currentTableCampaign.atlas.pages[page.parent]?.name||"Voltar"),()=>visitAtlasPage(page.parent));
+    if(!map)return;
+    const title=document.createElement("strong");title.textContent=page.name;bar.append(title);
+    const plane=document.createElement("div");plane.className="atlas-points";root.prepend(plane);
+    const image=document.querySelector("#sceneBackground img");
+    function fit(){
+        const w=root.clientWidth,h=root.clientHeight;
+        const scale=image?.naturalWidth?Math.min(w/image.naturalWidth,h/image.naturalHeight):1;
+        plane.style.width=(image?.naturalWidth?image.naturalWidth*scale:w)+"px";
+        plane.style.height=(image?.naturalHeight?image.naturalHeight*scale:h)+"px";
+    }
+    fit();atlasLayoutObserver=new ResizeObserver(fit);atlasLayoutObserver.observe(root);if(image&&!image.complete)image.addEventListener("load",fit,{once:true});
+    if(master){
+        button("Imagem",()=>sceneUploadInput.click());
+        const add=button("＋ Ponto",()=>{add.textContent="Clique no mapa";plane.classList.add("placing");plane.onclick=e=>{
+            if(e.target!==plane)return;const r=plane.getBoundingClientRect();plane.onclick=null;plane.classList.remove("placing");add.textContent="＋ Ponto";
+            editAtlasPoint(page,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+        }});
+        button("Cenários",openMapPanel);
+    }
+    for(const point of page.points||[]){
+        const marker=button("●",()=>{openTablePanel(atlasLabels[mode],escapeTableHTML(point.name),'<p>'+escapeTableHTML(point.description||"")+'</p>'+(master?'<button id="atlasGo" class="primary-button">Ir</button>':""));document.getElementById("atlasGo")?.addEventListener("click",()=>visitAtlasPage(point.id))},plane);
+        marker.className="atlas-marker";marker.title=point.name;marker.setAttribute("aria-label",point.name);marker.style.left=(point.x*100)+"%";marker.style.top=(point.y*100)+"%";
+    }
+}
+document.addEventListener("eco:campaign-render",renderAtlas);
 function openMapPanel(){
 
     if(currentTableRole !== "master"){
@@ -3910,7 +3980,7 @@ function openMapPanel(){
 
     openTablePanel(
         "CENÁRIO",
-        `Cenário de ${activeTableSceneMode()==="combat"?"Combate":activeTableSceneMode()==="dialogue"?"Diálogo":"Descanso"}`,
+        `Cenário de ${atlasLabels[activeTableSceneMode()]}`,
         `
 
         <div class="table-panel-section">
@@ -3918,7 +3988,7 @@ function openMapPanel(){
             <h3 class="table-panel-section-title">Tipo de cenário</h3>
 
             <div class="hud-scene-switch table-scene-mode-switch">
-                <button type="button" data-map-scene-mode="combat" class="${activeTableSceneMode()==="combat"?"active":""}">Combate</button>
+                <button type="button" data-map-scene-mode="region">Região</button><button type="button" data-map-scene-mode="combat" class="${activeTableSceneMode()==="combat"?"active":""}">Combate</button>
                 <button type="button" data-map-scene-mode="dialogue" class="${activeTableSceneMode()==="dialogue"?"active":""}">Diálogo</button>
                 <button type="button" data-map-scene-mode="rest" class="${activeTableSceneMode()==="rest"?"active":""}">Descanso</button>
             </div>
@@ -3962,7 +4032,9 @@ function openMapPanel(){
 
     document.querySelectorAll("[data-map-scene-mode]").forEach(button=>button.addEventListener("click",async()=>{
         const mode=button.dataset.mapSceneMode;
-        if(!["combat","dialogue","rest"].includes(mode)||mode===activeTableSceneMode())return;
+        if(mode==="region"){await openRegion();return;}
+        if(!["combat","dialogue","rest"].includes(mode))return;
+        if(currentTableCampaign.atlas)currentTableCampaign.atlas.current=null;
         currentTableCampaign.sceneMode=mode;
         saveTableCampaign();
         await loadScene();
