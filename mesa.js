@@ -3920,11 +3920,26 @@ function openRegion(){
     currentTableCampaign.atlas||={current:"region",pages:{region:{id:"region",mode:"region",name:"Região",points:[]}}};
     return visitAtlasPage("region");
 }
-function editAtlasPoint(page,x,y){
-    openTablePanel("PONTO DE INTERESSE","Adicionar ponto",'<form id="atlasPointForm" class="v3-form"><label>Nome<input name="name" maxlength="70" required></label><label>Descrição<textarea name="description" maxlength="500"></textarea></label><label>Destino<select name="mode">'+(page.mode==="region"?'<option value="map">Mapa local</option>':['combat','dialogue','rest'].map(m=>'<option value="'+m+'">'+atlasLabels[m]+'</option>').join(""))+'</select></label><button class="primary-button">Salvar ponto</button></form>');
-    document.getElementById("atlasPointForm").onsubmit=e=>{
+function editAtlasPoint(page,x,y,point=null){
+    openTablePanel("PONTO DE INTERESSE",point?"Editar ponto":"Adicionar ponto",'<form id="atlasPointForm" class="v3-form"><label>Nome<input name="name" maxlength="70" required></label><label>Descrição<textarea name="description" maxlength="500"></textarea></label><label>Destino<select name="mode">'+(page.mode==="region"?'<option value="map">Mapa local</option>':['combat','dialogue','rest'].map(m=>'<option value="'+m+'">'+atlasLabels[m]+'</option>').join(""))+'</select></label><button class="primary-button">Salvar ponto</button></form>');
+    const form=document.getElementById("atlasPointForm");
+    if(point){
+        form.elements.name.value=point.name;
+        form.elements.description.value=point.description||"";
+        form.elements.mode.value=currentTableCampaign.atlas.pages[point.id].mode;
+        form.elements.mode.disabled=true;
+    }
+    form.onsubmit=e=>{
         e.preventDefault();const f=new FormData(e.target),name=String(f.get("name")).trim();if(!name)return;
         const atlas=currentTableCampaign.atlas,parent=atlas?.pages[page.id];if(!parent||atlas.current!==page.id)return;
+        if(point){
+            const saved=parent.points.find(p=>p.id===point.id);
+            if(!saved)return;
+            saved.name=name;
+            saved.description=String(f.get("description")||"");
+            atlas.pages[point.id].name=name;
+            saveTableCampaign();closeCurrentPanel();renderAtlas();return;
+        }
         const id=crypto.randomUUID(),mode=String(f.get("mode"));
         atlas.pages[id]={id,parent:page.id,mode,name,points:[]};
         parent.points.push({x,y,id,name,description:String(f.get("description")||"")});
@@ -3945,7 +3960,7 @@ function renderAtlas(){
     const bar=document.createElement("nav");root.append(bar);
     function button(label,fn,parent=bar){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=fn;parent.append(b);return b}
     if(master&&page.parent)button("‹ "+(currentTableCampaign.atlas.pages[page.parent]?.name||"Voltar"),()=>visitAtlasPage(page.parent));
-    if(!map)return;
+    if(!map){if(master)button("Imagem do cenário",()=>sceneUploadInput.click());return;}
     const title=document.createElement("strong");title.textContent=page.name;bar.append(title);
     const plane=document.createElement("div");plane.className="atlas-points";root.prepend(plane);
     const image=document.querySelector("#sceneBackground img");
@@ -3957,15 +3972,26 @@ function renderAtlas(){
     }
     fit();atlasLayoutObserver=new ResizeObserver(fit);atlasLayoutObserver.observe(root);if(image&&!image.complete)image.addEventListener("load",fit,{once:true});
     if(master){
-        button("Imagem",()=>sceneUploadInput.click());
-        const add=button("＋ Ponto",()=>{add.textContent="Clique no mapa";plane.classList.add("placing");plane.onclick=e=>{
-            if(e.target!==plane)return;const r=plane.getBoundingClientRect();plane.onclick=null;plane.classList.remove("placing");add.textContent="＋ Ponto";
-            editAtlasPoint(page,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
-        }});
+        button("Imagem do mapa",()=>sceneUploadInput.click());
+        const add=button("Adicionar ponto",()=>place(null));
+        function place(point){
+            add.textContent="Clique na posição desejada";
+            plane.classList.add("placing");
+            plane.onclick=e=>{
+                if(e.target!==plane)return;
+                const r=plane.getBoundingClientRect();
+                const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+                plane.onclick=null;plane.classList.remove("placing");add.textContent="Adicionar ponto";
+                if(point){
+                    point.x=x;point.y=y;saveTableCampaign();renderAtlas();
+                }else editAtlasPoint(page,x,y);
+            };
+        }
+        plane.movePoint=place;
         button("Cenários",openMapPanel);
     }
     for(const point of page.points||[]){
-        const marker=button("●",()=>{openTablePanel(atlasLabels[mode],escapeTableHTML(point.name),'<p>'+escapeTableHTML(point.description||"")+'</p>'+(master?'<button id="atlasGo" class="primary-button">Ir</button>':""));document.getElementById("atlasGo")?.addEventListener("click",()=>visitAtlasPage(point.id))},plane);
+        const marker=button("●",()=>{openTablePanel(atlasLabels[mode],escapeTableHTML(point.name),'<p>'+escapeTableHTML(point.description||"")+'</p>'+(master?'<button id="atlasGo" class="primary-button">Entrar no cenário</button> <button id="atlasEdit">Editar ponto</button> <button id="atlasMove">Mover ponto</button>':""));document.getElementById("atlasGo")?.addEventListener("click",()=>visitAtlasPage(point.id));document.getElementById("atlasEdit")?.addEventListener("click",()=>editAtlasPoint(page,point.x,point.y,point));document.getElementById("atlasMove")?.addEventListener("click",()=>{closeCurrentPanel();plane.movePoint(point)})},plane);
         marker.className="atlas-marker";marker.title=point.name;marker.setAttribute("aria-label",point.name);marker.style.left=(point.x*100)+"%";marker.style.top=(point.y*100)+"%";
     }
 }
@@ -4009,7 +4035,7 @@ function openMapPanel(){
                     class="primary-button"
                     style="width:100%;margin-top:12px;">
 
-                    Selecionar Cenário
+                    Adicionar ou trocar imagem
 
                 </button>
 
