@@ -45,10 +45,42 @@ function mediaNode(source,name,media={},portrait=false){
 }
 function sceneMode(){const mode=String(currentTableCampaign?.sceneMode||"combat");return["combat","dialogue","rest","region","map"].includes(mode)?mode:"combat"}
 function narrativeMediaNode(source,name,scale=100,flip=false){const style=`--actor-scale:${Math.max(40,Math.min(200,Number(scale)||100))/100};--actor-flip:${flip?-1:1}`;if(!source)return`<span class="narrative-fallback">${esc((name||"?").slice(0,1).toUpperCase())}</span>`;return videoPattern.test(source)?`<video style="${style}" src="${esc(source)}" autoplay muted loop playsinline></video>`:`<img style="${style}" src="${esc(source)}" alt="${esc(name||"Personagem")}">`}
-function narrativeCharacter(entry){const model=liveCharacter(entry.characterId)||entry,combat=model.combatMedia||{},rest=model.restMedia||{};return{entry,model,name:model.name||entry.name||"Personagem",dialogueSource:combat.idle||model.photo||model.image||"",restSource:rest.image||combat.idle||model.photo||model.image||"",restScale:Number(rest.scale)||Number(combat.scale)||100,restFlip:Boolean(rest.flip)}}
-function defaultRestPoint(index,total){if(total<=1)return{x:50,y:55};const columns=Math.max(2,Math.ceil(Math.sqrt(total))),row=Math.floor(index/columns),column=index%columns,rows=Math.max(1,Math.ceil(total/columns));return{x:18+(column*(64/Math.max(1,columns-1))),y:38+(row*(35/Math.max(1,rows-1)))}}
-function bindRestDragging(root){if(currentTableRole!=="master")return;root.querySelectorAll(".rest-actor").forEach(actor=>{actor.onpointerdown=event=>{event.preventDefault();const rect=root.getBoundingClientRect(),id=actor.dataset.characterId;actor.setPointerCapture?.(event.pointerId);actor.classList.add("dragging");const move=moveEvent=>{const x=Math.max(5,Math.min(95,((moveEvent.clientX-rect.left)/rect.width)*100)),y=Math.max(18,Math.min(88,((moveEvent.clientY-rect.top)/rect.height)*100));actor.style.left=`${x}%`;actor.style.top=`${y}%`;actor.dataset.x=String(x);actor.dataset.y=String(y)};const finish=()=>{actor.classList.remove("dragging");actor.removeEventListener("pointermove",move);actor.removeEventListener("pointerup",finish);actor.removeEventListener("pointercancel",finish);currentTableCampaign.restPlacements=currentTableCampaign.restPlacements||{};currentTableCampaign.restPlacements[id]={x:Number(actor.dataset.x),y:Number(actor.dataset.y)};saveTableCampaign()};actor.addEventListener("pointermove",move);actor.addEventListener("pointerup",finish);actor.addEventListener("pointercancel",finish)}})}
-function renderNarrativeStage(){const root=document.getElementById("narrativeStage");if(!root||!currentTableCampaign)return;const mode=sceneMode();document.body.dataset.sceneMode=mode;if(mode==="combat"){root.innerHTML="";return}const characters=(currentTableCampaign.players||[]).map(narrativeCharacter);if(mode==="dialogue"){const npcs=currentTableCampaign.npcs||[],actor=(item,kind)=>{const name=item.name||"NPC",source=kind==="player"?item.dialogueSource:(item.combatMedia?.idle||item.photo||item.image||"");return`<div class="dialogue-actor" data-kind="${kind}">${narrativeMediaNode(source,name,kind==="player"?item.model.combatMedia?.scale:100)}<strong>${esc(kind==="player"?item.name:name)}</strong></div>`};root.innerHTML=`<div class="dialogue-cast"><div class="dialogue-side dialogue-side-players">${characters.map(item=>actor(item,"player")).join("")}</div><div class="dialogue-side dialogue-side-npcs">${npcs.map(item=>actor(item,"npc")).join("")}</div></div>`;return}const placements=currentTableCampaign.restPlacements||{};root.innerHTML=`${currentTableRole==="master"?'<div class="rest-hint">Arraste os personagens para organizar a cena de descanso</div>':""}<div class="rest-cast">${characters.map((item,index)=>{const point=placements[item.model.id]||defaultRestPoint(index,characters.length);return`<div class="rest-actor" data-character-id="${esc(item.model.id)}" data-x="${point.x}" data-y="${point.y}" style="left:${point.x}%;top:${point.y}%">${narrativeMediaNode(item.restSource,item.name,item.restScale,item.restFlip)}<strong>${esc(item.name)}</strong></div>`}).join("")}</div>`;bindRestDragging(root)}
+let narrativeLead=0,narrativePage=0,narrativeView="";
+function renderNarrativeStage(){
+    const root=document.getElementById("narrativeStage");
+    if(!root||!currentTableCampaign)return;
+    const mode=sceneMode();document.body.dataset.sceneMode=mode;
+    if(!["rest","dialogue"].includes(mode)){root.replaceChildren();return}
+    const view=currentTableCampaign.id+"/"+mode;
+    if(view!==narrativeView){narrativeLead=0;narrativePage=0;narrativeView=view}
+    const players=(currentTableCampaign.players||[]).filter(p=>p.characterId);
+    const own=players.find(p=>String(p.characterId)===String(currentTableCharacter?.id)||String(p.sheetId)===String(currentTableCharacter?.id));
+    const master=currentTableRole==="master";
+    const lead=master?players[narrativeLead%players.length]:own||(currentTableCharacter&&{characterId:currentTableCharacter.id,name:currentTableCharacter.name});
+    const cast=mode==="dialogue"?(currentTableCampaign.npcs||[]):players.filter(p=>p.characterId!==lead?.characterId);
+    const pages=Math.max(1,Math.ceil(cast.length/3));narrativePage%=pages;
+    function actor(entry,npc=false){
+        if(!entry)return "";
+        let model=npc?entry:entry.characterId===currentTableCharacter?.id?currentTableCharacter:tokenPlayerModel(entry);
+        if(!npc)model=window.ECO_ONLINE_TABLE?.artFor?.({...model,sheetId:entry.sheetId||model.id||entry.characterId})||model;
+        const media=model.combatMedia||{},legacy=mode==="rest"?model.restMedia:model.dialogueMedia;
+        const src=media[mode]||legacy?.image||model.photo||entry.photo||media.idle||"";
+        const name=model.name||entry.name||"Personagem";
+        return '<div class="scene-portrait">'+narrativeMediaNode(src,name,legacy?.scale||100,legacy?.flip||false)+'<strong>'+esc(name)+'</strong></div>';
+    }
+    const model=lead&&(lead.characterId===currentTableCharacter?.id?currentTableCharacter:tokenPlayerModel(lead)),st=model?.status||{};
+    const cycle=master&&players.length>1?'<button data-narrative="lead" aria-label="Trocar jogador">↻</button>':"";
+    const stats=model?'<div class="scene-vitals">'+cycle+'<span>PM '+esc(st.pmAtual??model.pm??0)+'</span><span>♢ DEF '+esc(model.defense?.total??st.defense??0)+'</span><b>PV '+esc(st.pvAtual??model.pv??0)+'</b><span>PA '+esc(st.paAtual??0)+'</span></div>':"";
+    const arrow=(dir,label)=>pages>1?'<button data-narrative="'+dir+'" aria-label="'+label+'">'+(dir==="prev"?"‹":"›")+'</button>':"";
+    stableStageMarkup(root,'<div class="scene-lead">'+actor(lead)+'</div><div class="scene-cast">'+arrow("prev","Anteriores")+cast.slice(3*narrativePage,3*narrativePage+3).map(p=>actor(p,mode==="dialogue")).join("")+arrow("next","Próximos")+'</div>'+stats);
+    root.onclick=e=>{
+        const action=e.target.closest("[data-narrative]")?.dataset.narrative;
+        if(!action)return;
+        if(action==="lead"){narrativeLead++;narrativePage=0}
+        else narrativePage=(narrativePage+pages+(action==="prev"?-1:1))%pages;
+        renderNarrativeStage();
+    };
+}
 function setSceneMode(mode){if(currentTableRole!=="master"||!["combat","dialogue","rest"].includes(mode))return;currentTableCampaign.sceneMode=mode;cinematicSelection=null;saveTableCampaign();refresh()}
 function entityForSlot(slot){
     const position=Number(slot.dataset.position),type=slot.dataset.cinematicType;
