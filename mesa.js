@@ -4007,8 +4007,21 @@ function renderAtlas(){
         plane.addEventListener("click",e=>{
             if(e.target!==plane||plane.onclick)return;
             const r=plane.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
-            openTablePanel(page.name,"Ponto de interesse",'<button id="atlasCreateHere" class="primary-button">Adicionar ponto de interesse'+(mode==="region"?" de local":"")+'</button>');
-            document.getElementById("atlasCreateHere").onclick=()=>editAtlasPoint(page,x,y);
+            root.querySelector(".atlas-create-menu")?.remove();
+            const menu=document.createElement("div");
+            menu.className="atlas-create-menu";
+            menu.setAttribute("popover","auto");
+            root.append(menu);
+            const action=button("＋ Adicionar ponto de interesse",()=>{
+                menu.remove();
+                editAtlasPoint(page,x,y);
+            },menu);
+            menu.addEventListener("toggle",event=>{if(event.newState==="closed")menu.remove()});
+            menu.showPopover();
+            const box=menu.getBoundingClientRect();
+            menu.style.left=Math.max(6,Math.min(e.clientX,innerWidth-box.width-6))+"px";
+            menu.style.top=Math.max(6,Math.min(e.clientY,innerHeight-box.height-6))+"px";
+            action.focus({preventScroll:true});
         });
         plane.movePoint=place;
         button("Cenários",openMapPanel);
