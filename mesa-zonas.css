@@ -146,3 +146,13 @@ body.cinematic-master #cinematicFormation .cinematic-entity-result{display:none!
 .eco-atlas .atlas-marker{position:absolute;transform:translate(-50%,-50%);width:1.7rem;height:1.7rem;padding:0;border:2px solid #efcfff;border-radius:50%;background:#573764;color:white;box-shadow:0 0 .5rem #210c32}
 
 .atlas-create-menu{pointer-events:auto}
+
+.table-scene:has(.atlas-region) .scene-background img{object-fit:cover!important}
+.atlas-region{overflow:hidden}
+.atlas-region .atlas-marker{width:1rem;height:1rem;background:#141018;border:1px solid #eadcf0;box-shadow:0 1px 4px #000b}
+.region-point-card{position:fixed;inset:auto;bottom:calc(anchor(top) + .45rem);left:clamp(.4rem,calc(anchor(center) - 6.5rem),calc(100vw - 13.4rem));position-try-fallbacks:flip-block;margin:0;box-sizing:border-box;width:min(13rem,95vw);max-height:48vh;overflow:auto;padding:.65rem .75rem;border:1px solid #80668e;border-radius:.6rem;background:#201a28;color:#faf4ff;box-shadow:0 .3rem 1rem #0008;pointer-events:auto}
+.region-point-card img{display:block;max-width:100%;max-height:5rem;margin:.35rem auto}
+.region-point-card p{margin:.35rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.region-point-card div{display:flex;gap:.4rem;margin-top:.35rem}
+.eco-atlas .region-point-card div button{font-size:.75rem;padding:.15rem .35rem}
+.eco-atlas .region-go{display:block;margin:.5rem 0 0 auto;background:#753c9a;color:white;padding:.25rem 1.1rem}
