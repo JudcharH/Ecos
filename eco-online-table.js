@@ -56,6 +56,7 @@ function projectSheet(c){
     const projectedBody=projectBody(c);
     return {
         id:str(c.id,100),updatedAt:integer(c.updatedAt,Number.MAX_SAFE_INTEGER),name:str(c.name)||"Personagem",title:str(c.title),photo:asset(c.photo),level:Math.max(1,integer(c.level,100)),lifeMode:c.lifeMode==="body"?"body":"classic",
+        atlasInterest:scope&&!scope.owner?(sessionStorage.getItem("eco-interest-"+scope.sharedId)||""):"",
         ...projectedBody, combatZone:Math.min(3,integer(c.combatZone,3)),
         damageReduction:Object.fromEntries(["total","general","corporal","perfurante","sangue","morte","energia","conhecimento","medo"].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
         ecoV3:{powers:(Array.isArray(c.ecoV3?.powers)?c.ecoV3.powers:[]).slice(0,32).map(v=>({name:str(v?.name),description:str(v?.description,160),category:str(v?.category,30),element:str(v?.element,30)}))},
@@ -93,6 +94,7 @@ function mergeCharacterArtwork(incoming,local){
 function project(c){
     return {
         atlas:c.atlas||null,
+        atlasInterests:scope?.interests||[],
         players:(c.players||[]).filter(v=>v.characterId).slice(0,12).map(v=>({...player(v,str(v.characterId)),sheetId:str(v.sheetId||v.remoteCharacterId,100)})),
         enemies:(c.enemies||[]).filter(v=>pos(v.position)&&(v.enemyId||v.id)).slice(0,12).map(v=>({
             enemyId:str(v.enemyId||v.id),name:str(v.name)||"Ameaça",position:pos(v.position),conditions:visibleConditions(v.conditions),
@@ -720,6 +722,13 @@ async function start(){
                     }
                 }catch(error){console.warn("Ficha de mesa inválida",error?.name);}
             }
+            s.interests=snap.docs.flatMap(doc=>{
+                try{
+                    const sheet=JSON.parse(doc.data().sheet);
+                    return sheet.atlasInterest?[{uid:doc.id,name:str(sheet.name,60),point:str(sheet.atlasInterest,100)}]:[];
+                }catch{return []}
+            });
+            document.dispatchEvent(new Event("eco:campaign-render"));
             s.sheets=sheets;
             if(mergePublicRolls(incomingRolls))saveTableCampaign();
             document.dispatchEvent(new Event("eco:sheet"));
@@ -853,6 +862,6 @@ function getScene(mode){
     const s=scope;
     return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&(s.scene?.mode===mode||(["region","map"].includes(mode)&&s.scene?.mode==="combat"))?s.scene.image:undefined;
 }
-window.ECO_ONLINE_TABLE={controlledStrike,resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
+window.ECO_ONLINE_TABLE={atlasInterests:()=>scope?.owner?scope.interests||[]:scope?.board?.atlasInterests||[],selectAtlasPoint(point){if(!scope||scope.owner)return;sessionStorage.setItem("eco-interest-"+scope.sharedId,point);sync()},controlledStrike,resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 window.ECO_ONLINE_TABLE.ownRollAlias=()=>scope&&!scope.owner&&scope.localId===currentTableCampaign?.id?"eco-player-"+scope.uid:null;
 })();
