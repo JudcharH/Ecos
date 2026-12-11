@@ -181,6 +181,34 @@ function editThreatHP(enemy){
  else{live.status.pvMax=Math.max(1,vals.max);live.status.pvAtual=Math.min(vals.current,live.status.pvMax);}
  saveTableCampaign();closeCurrentPanel();renderCombatPositions();refresh();};
 }
+function toggleAtlasWheel(event){
+ const atlas=event.target.closest(".table-play-area")?.querySelector(".eco-atlas.atlas-map");
+ if(!atlas||!["region","map"].includes(sceneMode())||!["master","player"].includes(currentTableRole))return;
+ if(event.target.closest("input,textarea,select,.table-panel-overlay,.table-side-panel"))return;
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ const existing=atlas.querySelector(".zone-wheel");
+ if(existing){existing.remove();return}
+ const master=currentTableRole==="master";
+ const host=document.createElement("div");
+ if(master)host.innerHTML=masterWheelHtml();
+ else{
+ const items=[["attributes","Atributos + nível"],["skills","Perícias"],["inventory","Inventário"],["dice","Dados"],["notes","Anotações"]];
+ host.innerHTML='<div class="zone-wheel" aria-label="Ficha"><button style="--i:0" disabled>Teia</button>'+items.map(([key,label],i)=>'<button style="--i:'+(i+1)+'" data-v3="'+key+'">'+label+'</button>').join("")+'<button class="hub">Voltar</button></div>';
+ }
+ const wheel=host.firstElementChild;
+ if(master)for(const button of wheel.querySelectorAll(".master-sector button"))Object.assign(button.style,{position:"static",transform:"none",maxWidth:"none"});
+ wheel.onclick=e=>{
+ const button=e.target.closest("button");
+ if(!button)return;
+ const action=button.dataset.wheelAction;
+ if(action==="back")document.getElementById("leaveTable")?.click();
+ else if(action)handleMenuAction(action);
+ queueMicrotask(()=>wheel.remove());
+ };
+ atlas.append(wheel);
+}
+document.addEventListener("contextmenu",toggleAtlasWheel,true);
 document.addEventListener("contextmenu",e=>{if(currentTableRole!=="master"||sceneMode()!=="combat"||!e.target.closest(".table-play-area")||e.target.closest("input,textarea,select"))return;e.preventDefault();e.stopImmediatePropagation();masterWheel=!masterWheel;focusMasterStage()},true);
 function focusMasterStage(){
  const formation=document.getElementById("cinematicFormation");if(!formation)return;
