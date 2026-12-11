@@ -123,11 +123,11 @@ body.cinematic-master #cinematicFormation .cinematic-entity-result{display:none!
 .eco-condition-symbol sup{position:absolute;bottom:0;right:0;background:#302239;color:white;border-radius:.25rem;padding:.08rem .16rem;font:700 .65rem/1 sans-serif}
 .eco-condition-symbol:focus-visible{outline:2px solid #ebd6ff;outline-offset:-2px}
 
-#eco-token-conditions{position:fixed;inset:auto;margin:0;padding:.35rem;width:max-content;max-width:calc(100vw - 12px);color:#f7f1fc;background:#201b28;border:1px solid #776184;border-radius:.55rem;box-shadow:0 .4rem 1.2rem #0008}
+:is(#eco-token-conditions,.atlas-create-menu){position:fixed;inset:auto;margin:0;padding:.35rem;width:max-content;max-width:calc(100vw - 12px);color:#f7f1fc;background:#201b28;border:1px solid #776184;border-radius:.55rem;box-shadow:0 .4rem 1.2rem #0008}
 #eco-token-conditions strong{display:block;padding:.3rem .45rem;font-size:.85rem}
 .eco-token-condition-list{display:grid;max-height:min(13rem,55vh);overflow-y:auto;min-width:10rem}
-#eco-token-conditions button{display:block;text-align:left;width:100%;padding:.35rem .5rem;background:transparent;color:inherit;border:0;border-radius:.3rem;font:inherit;font-size:.85rem;cursor:pointer}
-#eco-token-conditions button:is(:hover,:focus-visible){background:#46364f}
+:is(#eco-token-conditions,.atlas-create-menu) button{display:block;text-align:left;width:100%;padding:.35rem .5rem;background:transparent;color:inherit;border:0;border-radius:.3rem;font:inherit;font-size:.85rem;cursor:pointer}
+:is(#eco-token-conditions,.atlas-create-menu) button:is(:hover,:focus-visible){background:#46364f}
 
 .eco-condition-detail{position:fixed;z-index:10000;max-width:min(17rem,calc(100vw - 12px));padding:.65rem .8rem;border:1px solid #806789;border-radius:.5rem;background:#211a28;color:#faf5fc;box-shadow:0 .4rem 1rem #0008}
 .eco-condition-detail p{font-size:.85rem;line-height:1.35;margin:.3rem 0}
@@ -144,3 +144,5 @@ body.cinematic-master #cinematicFormation .cinematic-entity-result{display:none!
 .atlas-points{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:auto}
 .atlas-points.placing{cursor:crosshair}
 .eco-atlas .atlas-marker{position:absolute;transform:translate(-50%,-50%);width:1.7rem;height:1.7rem;padding:0;border:2px solid #efcfff;border-radius:50%;background:#573764;color:white;box-shadow:0 0 .5rem #210c32}
+
+.atlas-create-menu{pointer-events:auto}
