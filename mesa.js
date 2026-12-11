@@ -3970,10 +3970,11 @@ function renderAtlas(){
     const visit=currentTableCampaign?.atlas?.visit||"initial";
     const signature=JSON.stringify([currentTableCampaign?.id,page,mode,currentTableRole,interests,visit]);
     if(old&&old.atlasSignature===signature&&old.atlasImage===imageNode)return;
+    const reopen=old?.dataset.visit===visit?old.querySelector(".region-point-card:popover-open")?.dataset.point:null;
     old?.remove();atlasLayoutObserver?.disconnect();
     if(!page||page.mode!==mode)return;
     const master=currentTableRole==="master",map=["region","map"].includes(mode);
-    const root=document.createElement("div");root.atlasSignature=signature;root.atlasImage=imageNode;root.className="eco-atlas"+(map?" atlas-map":"");stage.append(root);
+    const root=document.createElement("div");root.atlasSignature=signature;root.atlasImage=imageNode;root.className="eco-atlas"+(map?" atlas-map":"");root.dataset.visit=visit;root.classList.toggle("atlas-region",mode==="region");stage.append(root);
     const bar=document.createElement("nav");root.append(bar);
     function button(label,fn,parent=bar){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=fn;parent.append(b);return b}
     if(master&&page.parent)button("‹ "+(currentTableCampaign.atlas.pages[page.parent]?.name||"Voltar"),()=>visitAtlasPage(page.parent));
@@ -3983,7 +3984,7 @@ function renderAtlas(){
     const image=document.querySelector("#sceneBackground img");
     function fit(){
         const w=root.clientWidth,h=root.clientHeight;
-        const scale=image?.naturalWidth?Math.min(w/image.naturalWidth,h/image.naturalHeight):1;
+        const scale=image?.naturalWidth?(mode==="region"?Math.max:Math.min)(w/image.naturalWidth,h/image.naturalHeight):1;
         plane.style.width=(image?.naturalWidth?image.naturalWidth*scale:w)+"px";
         plane.style.height=(image?.naturalHeight?image.naturalHeight*scale:h)+"px";
     }
@@ -4028,7 +4029,30 @@ function renderAtlas(){
     }
     for(const point of page.points||[]){
         const interestKey=visit+"/"+point.id;
-        const marker=button("●",()=>{if(!master)window.ECO_ONLINE_TABLE?.selectAtlasPoint?.(interestKey);openTablePanel(atlasLabels[mode],escapeTableHTML(point.name),(point.preview&&/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(point.preview)?'<img alt="" style="width:160px;max-width:100%;border-radius:.5rem" src="'+point.preview+'">':'')+'<p>'+escapeTableHTML(point.description||"")+'</p>'+(master?'<button id="atlasGo" class="primary-button">Ir</button> <button id="atlasEdit">Editar ponto</button> <button id="atlasMove">Mover ponto</button>':""));document.getElementById("atlasGo")?.addEventListener("click",()=>visitAtlasPage(point.id));document.getElementById("atlasEdit")?.addEventListener("click",()=>editAtlasPoint(page,point.x,point.y,point));document.getElementById("atlasMove")?.addEventListener("click",()=>{closeCurrentPanel();plane.movePoint(point)})},plane);
+        function showRegionCard(){
+            root.querySelector(".region-point-card")?.remove();
+            const card=document.createElement("section");
+            card.className="region-point-card";card.dataset.point=point.id;card.setAttribute("popover","auto");
+            marker.style.anchorName="--eco-selected-point";card.style.positionAnchor="--eco-selected-point";
+            const title=document.createElement("strong");title.textContent=point.name;card.append(title);
+            if(point.preview&&/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(point.preview)){
+                const img=document.createElement("img");img.src=point.preview;img.alt="";card.append(img);
+            }
+            if(point.description){const p=document.createElement("p");p.textContent=point.description;card.append(p)}
+            if(master){
+                const actions=document.createElement("div");card.append(actions);
+                button("Editar ponto",()=>{card.remove();editAtlasPoint(page,point.x,point.y,point)},actions);
+                button("Mover ponto",()=>{card.remove();plane.movePoint(point)},actions);
+                button("Ir",()=>visitAtlasPage(point.id),card).className="region-go";
+            }
+            root.append(card);card.showPopover();
+            card.addEventListener("toggle",()=>{if(!card.matches(":popover-open")){marker.style.anchorName="";card.remove()}});
+        }
+        const marker=button(mode==="region"?"":"●",()=>{if(mode==="region"){
+            if(!master)window.ECO_ONLINE_TABLE?.selectAtlasPoint?.(interestKey);
+            root.querySelectorAll(".atlas-marker").forEach(m=>m.style.anchorName="");
+            showRegionCard();return;
+        }if(!master)window.ECO_ONLINE_TABLE?.selectAtlasPoint?.(interestKey);openTablePanel(atlasLabels[mode],escapeTableHTML(point.name),(point.preview&&/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(point.preview)?'<img alt="" style="width:160px;max-width:100%;border-radius:.5rem" src="'+point.preview+'">':'')+'<p>'+escapeTableHTML(point.description||"")+'</p>'+(master?'<button id="atlasGo" class="primary-button">Ir</button> <button id="atlasEdit">Editar ponto</button> <button id="atlasMove">Mover ponto</button>':""));document.getElementById("atlasGo")?.addEventListener("click",()=>visitAtlasPage(point.id));document.getElementById("atlasEdit")?.addEventListener("click",()=>editAtlasPoint(page,point.x,point.y,point));document.getElementById("atlasMove")?.addEventListener("click",()=>{closeCurrentPanel();plane.movePoint(point)})},plane);
         const voters=interests.filter(entry=>entry.point===interestKey);
         if(voters.length){
             const badges=document.createElement("span");
@@ -4042,6 +4066,7 @@ function renderAtlas(){
             marker.append(badges);
         }
         marker.className="atlas-marker";marker.title=point.name;marker.setAttribute("aria-label",point.name);marker.style.left=(point.x*100)+"%";marker.style.top=(point.y*100)+"%";
+        if(mode==="region"&&reopen===point.id)showRegionCard();
     }
 }
 document.addEventListener("eco:campaign-render",renderAtlas);
