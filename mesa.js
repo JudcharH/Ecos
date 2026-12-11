@@ -3912,6 +3912,7 @@ async function visitAtlasPage(id){
     if(currentTableRole!=="master")return;
     const atlas=currentTableCampaign.atlas,page=atlas?.pages?.[id];
     if(!page)return;
+    if(atlas.current!==id)atlas.visit=crypto.randomUUID();
     atlas.current=id;currentTableCampaign.sceneMode=page.mode;
     saveTableCampaign();closeCurrentPanel();await loadScene();renderCombatPositions();
     document.dispatchEvent(new Event("eco:campaign-render"));renderAtlas();
@@ -3921,7 +3922,7 @@ function openRegion(){
     return visitAtlasPage("region");
 }
 function editAtlasPoint(page,x,y,point=null){
-    openTablePanel("PONTO DE INTERESSE",point?"Editar ponto":"Adicionar ponto",'<form id="atlasPointForm" class="v3-form"><label>Nome<input name="name" maxlength="70" required></label><label>Descrição<textarea name="description" maxlength="500"></textarea></label><label>Destino<select name="mode">'+(page.mode==="region"?'<option value="map">Mapa local</option>':['combat','dialogue','rest'].map(m=>'<option value="'+m+'">'+atlasLabels[m]+'</option>').join(""))+'</select></label><button class="primary-button">Salvar ponto</button></form>');
+    openTablePanel("PONTO DE INTERESSE",point?"Editar ponto":"Adicionar ponto",'<form id="atlasPointForm" class="v3-form"><label>Nome<input name="name" maxlength="70" required></label><label>Descrição<textarea name="description" maxlength="500"></textarea></label><label>Miniatura do local<input type="file" name="preview" accept="image/png,image/jpeg,image/webp"></label><label>Destino<select name="mode">'+(page.mode==="region"?'<option value="map">Mapa local</option>':['combat','dialogue','rest'].map(m=>'<option value="'+m+'">'+atlasLabels[m]+'</option>').join(""))+'</select></label><button class="primary-button">Salvar ponto</button></form>');
     const form=document.getElementById("atlasPointForm");
     if(point){
         form.elements.name.value=point.name;
@@ -3929,12 +3930,26 @@ function editAtlasPoint(page,x,y,point=null){
         form.elements.mode.value=currentTableCampaign.atlas.pages[point.id].mode;
         form.elements.mode.disabled=true;
     }
-    form.onsubmit=e=>{
+    form.onsubmit=async e=>{
         e.preventDefault();const f=new FormData(e.target),name=String(f.get("name")).trim();if(!name)return;
+        let preview=point?.preview||"";
+        const file=f.get("preview");
+        if(file?.size){
+            const submit=form.querySelector("button");submit.disabled=true;
+            try{
+                const bitmap=await createImageBitmap(file),canvas=document.createElement("canvas");
+                const scale=Math.min(1,160/Math.max(bitmap.width,bitmap.height));
+                canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+                canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+                bitmap.close();preview=canvas.toDataURL("image/webp",0.65);
+            }catch{alert("Não foi possível ler a miniatura. Escolha outra imagem.");return}
+            finally{submit.disabled=false}
+        }
         const atlas=currentTableCampaign.atlas,parent=atlas?.pages[page.id];if(!parent||atlas.current!==page.id)return;
         if(point){
             const saved=parent.points.find(p=>p.id===point.id);
             if(!saved)return;
+            saved.preview=preview;
             saved.name=name;
             saved.description=String(f.get("description")||"");
             atlas.pages[point.id].name=name;
@@ -3942,7 +3957,7 @@ function editAtlasPoint(page,x,y,point=null){
         }
         const id=crypto.randomUUID(),mode=String(f.get("mode"));
         atlas.pages[id]={id,parent:page.id,mode,name,points:[]};
-        parent.points.push({x,y,id,name,description:String(f.get("description")||"")});
+        parent.points.push({x,y,id,name,preview,description:String(f.get("description")||"")});
         saveTableCampaign();closeCurrentPanel();renderAtlas();
     };
 }
@@ -3951,7 +3966,9 @@ function renderAtlas(){
     const stage=document.querySelector(".table-scene");if(!stage)return;
     const page=atlasPage(),mode=activeTableSceneMode();
     const old=stage.querySelector(".eco-atlas"),imageNode=document.querySelector("#sceneBackground img");
-    const signature=JSON.stringify([currentTableCampaign?.id,page,mode,currentTableRole]);
+    const interests=window.ECO_ONLINE_TABLE?.atlasInterests?.()||[];
+    const visit=currentTableCampaign?.atlas?.visit||"initial";
+    const signature=JSON.stringify([currentTableCampaign?.id,page,mode,currentTableRole,interests,visit]);
     if(old&&old.atlasSignature===signature&&old.atlasImage===imageNode)return;
     old?.remove();atlasLayoutObserver?.disconnect();
     if(!page||page.mode!==mode)return;
@@ -3987,11 +4004,30 @@ function renderAtlas(){
                 }else editAtlasPoint(page,x,y);
             };
         }
+        plane.addEventListener("click",e=>{
+            if(e.target!==plane||plane.onclick)return;
+            const r=plane.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+            openTablePanel(page.name,"Ponto de interesse",'<button id="atlasCreateHere" class="primary-button">Adicionar ponto de interesse'+(mode==="region"?" de local":"")+'</button>');
+            document.getElementById("atlasCreateHere").onclick=()=>editAtlasPoint(page,x,y);
+        });
         plane.movePoint=place;
         button("Cenários",openMapPanel);
     }
     for(const point of page.points||[]){
-        const marker=button("●",()=>{openTablePanel(atlasLabels[mode],escapeTableHTML(point.name),'<p>'+escapeTableHTML(point.description||"")+'</p>'+(master?'<button id="atlasGo" class="primary-button">Entrar no cenário</button> <button id="atlasEdit">Editar ponto</button> <button id="atlasMove">Mover ponto</button>':""));document.getElementById("atlasGo")?.addEventListener("click",()=>visitAtlasPage(point.id));document.getElementById("atlasEdit")?.addEventListener("click",()=>editAtlasPoint(page,point.x,point.y,point));document.getElementById("atlasMove")?.addEventListener("click",()=>{closeCurrentPanel();plane.movePoint(point)})},plane);
+        const interestKey=visit+"/"+point.id;
+        const marker=button("●",()=>{if(!master)window.ECO_ONLINE_TABLE?.selectAtlasPoint?.(interestKey);openTablePanel(atlasLabels[mode],escapeTableHTML(point.name),(point.preview&&/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(point.preview)?'<img alt="" style="width:160px;max-width:100%;border-radius:.5rem" src="'+point.preview+'">':'')+'<p>'+escapeTableHTML(point.description||"")+'</p>'+(master?'<button id="atlasGo" class="primary-button">Ir</button> <button id="atlasEdit">Editar ponto</button> <button id="atlasMove">Mover ponto</button>':""));document.getElementById("atlasGo")?.addEventListener("click",()=>visitAtlasPage(point.id));document.getElementById("atlasEdit")?.addEventListener("click",()=>editAtlasPoint(page,point.x,point.y,point));document.getElementById("atlasMove")?.addEventListener("click",()=>{closeCurrentPanel();plane.movePoint(point)})},plane);
+        const voters=interests.filter(entry=>entry.point===interestKey);
+        if(voters.length){
+            const badges=document.createElement("span");
+            badges.style.cssText="position:absolute;top:100%;left:50%;transform:translateX(-50%);display:flex;gap:2px";
+            for(const voter of voters){
+                const icon=document.createElement("span");
+                icon.style.cssText="background:#372842;border:1px solid #d1b8dc;border-radius:50%;padding:2px 4px;font-size:11px";
+                icon.textContent=voter.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase()||"?";
+                icon.title=voter.name+" quer ir até aqui";badges.append(icon);
+            }
+            marker.append(badges);
+        }
         marker.className="atlas-marker";marker.title=point.name;marker.setAttribute("aria-label",point.name);marker.style.left=(point.x*100)+"%";marker.style.top=(point.y*100)+"%";
     }
 }
