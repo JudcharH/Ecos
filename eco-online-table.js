@@ -6,7 +6,7 @@ const art=v=>typeof v==="string"&&(/^\/?assets\/[a-z0-9_./-]+$/i.test(v)||v.leng
 const asset=v=>typeof v==="string"&&/^\/?assets\/[a-z0-9_./-]+$/i.test(v)?v.slice(0,240):"";
 const player=(v,id)=>({characterId:id,name:str(v.name)||"Personagem",position:pos(v.position),photo:asset(v.photo)});
 const integer=(v,max=100000)=>Math.min(max,Math.max(0,Math.trunc(Number(v)||0)));
-const MEDIA_SLOTS=new Set(["back","idle","woundedIdle","transformed","attack","damage","movement","ability","dying","death"]);
+const MEDIA_SLOTS=new Set(["back","idle","rest","dialogue","woundedIdle","transformed","attack","damage","movement","ability","dying","death"]);
 function applyCampaignMedia(s,character){
     if(!s||!character)return character;
     const rawId=String(character.sheetId||character.id||character.characterId||"");
