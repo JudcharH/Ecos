@@ -92,6 +92,7 @@ function mergeCharacterArtwork(incoming,local){
 }
 function project(c){
     return {
+        atlas:c.atlas||null,
         players:(c.players||[]).filter(v=>v.characterId).slice(0,12).map(v=>({...player(v,str(v.characterId)),sheetId:str(v.sheetId||v.remoteCharacterId,100)})),
         enemies:(c.enemies||[]).filter(v=>pos(v.position)&&(v.enemyId||v.id)).slice(0,12).map(v=>({
             enemyId:str(v.enemyId||v.id),name:str(v.name)||"Ameaça",position:pos(v.position),conditions:visibleConditions(v.conditions),
@@ -491,7 +492,7 @@ function syncScene(s){
     s.sceneKey=key;
     void encodeScene(ref).then(async image=>{
         if(scope!==s||s.sceneKey!==key||s.auth.currentUser?.uid!==s.uid)return;
-        await s.api.setDoc(s.sceneRef,{mode,image});
+        await s.api.setDoc(s.sceneRef,{mode:["region","map"].includes(mode)?"combat":mode,image});
     }).catch(error=>{
         if(scope===s&&s.sceneKey===key){s.sceneKey=null;status("Não foi possível compartilhar o cenário.");}
         console.error(error?.code||error?.message);
@@ -601,6 +602,7 @@ function apply(s){
         });
         if(!s.rosterReady)joined.push(...previousRemote.values());
         if(!s.owner&&s.board){
+            currentTableCampaign.atlas=s.board.atlas||null;
             currentTableCampaign.enemies=s.board.enemies||[];
             currentTableCampaign.npcs=s.board.npcs||[];
             const byId=new Map(joined.map(v=>[String(v.characterId),v]));
@@ -615,7 +617,7 @@ function apply(s){
             }
             joined.splice(0,joined.length,...byId.values());
         }
-        if(!s.owner&&s.scene)currentTableCampaign.sceneMode=s.scene.mode;
+        if(!s.owner&&s.scene)currentTableCampaign.sceneMode=atlasPage()?.mode||s.scene.mode;
         if(!s.owner&&s.combat){
             mergePublicRolls(s.combat.publicRolls);
             const own="eco-player-"+s.uid,localId=currentTableCharacter?.id;
@@ -764,7 +766,7 @@ async function start(){
             loadScene();
         },failed);
         if(!owner)api.onSnapshot(board,snap=>{
-            try{s.board=snap.exists()?JSON.parse(snap.data().board):{players:[],enemies:[]};apply(s);}
+            try{s.board=snap.exists()?JSON.parse(snap.data().board):{players:[],enemies:[]};apply(s);renderAtlas();}
             catch(error){failed(error);}
         },failed);
         startBridgeWatchdog(s);
@@ -849,7 +851,7 @@ async function saveCharacterMedia(character,slot,content){
 }
 function getScene(mode){
     const s=scope;
-    return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&s.scene?.mode===mode?s.scene.image:undefined;
+    return s&&!s.owner&&s.auth.currentUser?.uid===s.uid&&s.localId===currentTableCampaign?.id&&(s.scene?.mode===mode||(["region","map"].includes(mode)&&s.scene?.mode==="combat"))?s.scene.image:undefined;
 }
 window.ECO_ONLINE_TABLE={controlledStrike,resolveDefense:(id,key)=>scope?.owner&&applyCommand(scope,String(id).replace(/^eco-player-/,''),{kind:'reaction',key,value:0}),artFor:(c)=>applyCampaignMedia(scope,{...c,id:c?.sheetId||c?.id||c?.characterId,combatMedia:{...c?.combatMedia}}),start,sync,project,projectSheet,mergeCharacterArtwork,applyCampaignMedia,playerVitalIndex,applyHostVitals,getSheet,getScene,projectCombat,publicRolls,mergePublicRolls,bridgeOnline,turnKey,guestCommand,targetModel,queueDamage,isWaiting,blocksMasterAdvance,applyReceipt,chooseStrike,finishStrike,safeDamageFormula,saveRemoteSheet,saveCharacterMedia};
 window.ECO_ONLINE_TABLE.ownRollAlias=()=>scope&&!scope.owner&&scope.localId===currentTableCampaign?.id?"eco-player-"+scope.uid:null;
