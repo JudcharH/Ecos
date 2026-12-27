@@ -61,6 +61,13 @@ function projectSheet(c){
         damageReduction:Object.fromEntries(["total","general","corporal","perfurante","sangue","morte","energia","conhecimento","medo"].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
         ecoV3:{version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
             ...(c.ecoV3?.experience?{experience:{
+                ...(c.ecoV3.experience.base?{base:{
+                    attributes:Object.fromEntries(["corpo","foco","nexo"].map(k=>[k,integer(c.ecoV3.experience.base.attributes?.[k],99)])),
+                    pvAdjustment:Number(c.ecoV3.experience.base.pvAdjustment)||0,
+                    pmAdjustment:Number(c.ecoV3.experience.base.pmAdjustment)||0,
+                    skills:Object.fromEntries(Object.entries(c.ecoV3.experience.base.skills||{}).map(([k,n])=>[str(k,100),integer(n,3)])),
+                    powers:(c.ecoV3.experience.base.powers||[]).map(id=>str(id,100))
+                }}:{}),
                 balance:integer(c.ecoV3.experience.balance,1000),highest:integer(c.ecoV3.experience.highest,99),
                 startingLevel:integer(c.ecoV3.experience.startingLevel,99),flatPM:!!c.ecoV3.experience.flatPM,
                 traits:(c.ecoV3.experience.traits||[]).map(t=>({name:str(t.name,60),rank:integer(t.rank,1000)}))
