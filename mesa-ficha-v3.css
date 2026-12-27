@@ -82,3 +82,16 @@
 .v3-perception span{font-size:.62rem}
 .v3-perception output{font-size:1.1rem;font-weight:700}
 .v3-reset-xp{grid-column:1/-1;justify-self:center}
+
+.v3-attribute-grid:has(.v3-substats){grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.v3-substats{display:grid;gap:.35rem;min-width:0}
+.v3-substats>div{display:grid;gap:.2rem;justify-items:center;padding:.45rem .12rem;border:1px solid #574665;border-radius:.55rem;background:#19151f}
+.v3-substats span{font:600 clamp(.62rem,1.6vw,.8rem)/1.3 sans-serif;overflow-wrap:anywhere}
+.v3-substats output{font-weight:700;color:#eee3fa}
+.v3-form .v3-progression,.v3-form .v3-vital-buy{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border:1px solid #8971a5;border-radius:.7rem;padding:.75rem .9rem;background:linear-gradient(115deg,#382448,#261d35);color:#faf5ff;text-align:left}
+.v3-progression b,.v3-vital-buy small{font-weight:700;white-space:nowrap}
+.v3-form .v3-vital-buy[data-xp=pv]{background:#1e3630;border-color:#518470;color:#d7f8e6}
+.v3-form .v3-vital-buy[data-xp=pm]{background:#202f46;border-color:#526f9a;color:#dbeaff}
+.v3-vital-buy small{padding:.18rem .4rem;border-radius:.35rem;background:#0004}
+.v3-form button:is(.v3-progression,.v3-vital-buy):enabled:hover{filter:brightness(1.18)}
+.v3-form .v3-vital-buy:disabled{opacity:.55}
