@@ -4088,7 +4088,7 @@ function openMapPanel(){
             <h3 class="table-panel-section-title">Tipo de cenário</h3>
 
             <div class="hud-scene-switch table-scene-mode-switch">
-                <button type="button" data-map-scene-mode="region">Região</button><button type="button" data-map-scene-mode="combat" class="${activeTableSceneMode()==="combat"?"active":""}">Combate</button>
+                <button type="button" data-map-scene-mode="region" class="${activeTableSceneMode()==="region"?"active":""}">Região</button><button type="button" data-map-scene-mode="combat" class="${activeTableSceneMode()==="combat"?"active":""}">Combate</button>
                 <button type="button" data-map-scene-mode="dialogue" class="${activeTableSceneMode()==="dialogue"?"active":""}">Diálogo</button>
                 <button type="button" data-map-scene-mode="rest" class="${activeTableSceneMode()==="rest"?"active":""}">Descanso</button>
             </div>
@@ -6431,18 +6431,18 @@ function enemySkillData(enemy,name){
 function enemyRollDetail(result){return (result.details||[]).map(part=>part.type==="dice"?`${part.formula} [${(part.rolls||[]).join(", ")}]`:String(part.value??"")).filter(Boolean).join(" + ");}
 function rollEnemyTrainedTest(enemy,name,attributeOverride=null){
     const skill=enemySkillData(enemy,name),attribute=attributeOverride||enemySkillAttribute(name),attributeValue=conditionAttribute(enemy,attribute,Number(enemy[attribute]??enemy.attributes?.[attribute])||0),training=enemyTrainingDie(skill.rank),modifier=attributeValue+skill.bonus-skill.penalty-conditionSkillPenalty(enemy,name);
-    const principal=rollDiceExpression("1d12");if(!principal)return null;
-    const principalRoll=Number(principal.details?.find(part=>part.type==="dice")?.rolls?.[0])||Number(principal.total)||0,critical=principalRoll===12;
-    const trainingCount=training==="0"?0:(critical?2:1),trainingSides=Number(training.replace("1d",""))||0,trainingFormula=trainingCount?`${trainingCount}d${trainingSides}`:"0",trainingResult=trainingCount?rollDiceExpression(trainingFormula):null,trainingTotal=Number(trainingResult?.total)||0,total=principalRoll+trainingTotal+modifier;
-    const formula=`1d12${trainingCount?`+${trainingFormula}`:""}${modifier>=0?"+":""}${modifier}`;
-    const details=[{type:"dice",formula:"1d12",rolls:[principalRoll]}];if(trainingCount)details.push({type:"dice",formula:trainingFormula,rolls:trainingResult?.details?.find(part=>part.type==="dice")?.rolls||[]});if(modifier)details.push({type:"number",value:modifier});
-    return{total,formula,details,critical,principalRoll,trainingFormula,trainingTotal,attribute,attributeValue,modifier};
+    const result=rollCharacterTrainedTest(training,modifier);
+    return result&&{...result,attribute,attributeValue,modifier};
 }
 function rollCharacterTrainedTest(trainingValue,modifier=0){
-    const training=String(trainingValue||"0"),principal=rollDiceExpression("1d12");if(!principal)return null;
-    const principalRoll=Number(principal.details?.find(part=>part.type==="dice")?.rolls?.[0])||Number(principal.total)||0,critical=principalRoll===12,match=training.match(/1d(4|8|12)/i),sides=Number(match?.[1])||0,count=sides?(critical?2:1):0,trainingFormula=count?`${count}d${sides}`:"0",trainingResult=count?rollDiceExpression(trainingFormula):null,trainingTotal=Number(trainingResult?.total)||0,numericModifier=Number(modifier)||0;
-    const formula=`1d12${count?`+${trainingFormula}`:""}${numericModifier>=0?"+":""}${numericModifier}`,details=[{type:"dice",formula:"1d12",rolls:[principalRoll]}];if(count)details.push({type:"dice",formula:trainingFormula,rolls:trainingResult?.details?.find(part=>part.type==="dice")?.rolls||[]});if(numericModifier)details.push({type:"number",value:numericModifier});
-    return{total:principalRoll+trainingTotal+numericModifier,formula,details,critical,principalRoll,trainingFormula,trainingTotal};
+    const principal=rollDiceExpression("1d12");
+    if(!principal)return null;
+    const principalRoll=Number(principal.total),trainingTotal=({"1d4":1,"1d8":2,"1d12":3})[trainingValue]||0;
+    const bonus=Number(modifier)||0,details=[{type:"dice",formula:"1d12",rolls:[principalRoll]}];
+    if(trainingTotal)details.push({type:"number",value:trainingTotal});
+    if(bonus)details.push({type:"number",value:bonus});
+    return {principalRoll,critical:principalRoll===12,trainingFormula:String(trainingTotal),trainingTotal,details,
+        total:principalRoll+trainingTotal+bonus,formula:"1d12+"+trainingTotal+(bonus<0?"":"+")+bonus};
 }
 function rollEnemySkill(enemy,name,metadata={}){
     if(normalizeEnemyAbilityId(name)==="percepcao"){addSystemChatMessage(enemy.name+" • Percepção "+naturalPerception(enemy));return null;}
