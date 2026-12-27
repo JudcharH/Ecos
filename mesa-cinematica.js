@@ -214,8 +214,9 @@ function editThreatHP(enemy){
  saveTableCampaign();closeCurrentPanel();renderCombatPositions();refresh();};
 }
 function toggleAtlasWheel(event){
- const atlas=event.target.closest(".table-play-area")?.querySelector(".eco-atlas.atlas-map");
- if(!atlas||!["region","map"].includes(sceneMode())||!["master","player"].includes(currentTableRole))return;
+ const area=event.target.closest(".table-play-area");
+ const atlas=area?.querySelector(["rest","dialogue"].includes(sceneMode())?".table-scene":".eco-atlas.atlas-map");
+ if(!atlas||!["region","map","rest","dialogue"].includes(sceneMode())||!["master","player"].includes(currentTableRole))return;
  if(event.target.closest("input,textarea,select,.table-panel-overlay,.table-side-panel"))return;
  event.preventDefault();
  event.stopImmediatePropagation();
@@ -238,7 +239,8 @@ function toggleAtlasWheel(event){
  else if(action)handleMenuAction(action);
  queueMicrotask(()=>wheel.remove());
  };
- atlas.append(wheel);
+ if(!master)window.ECO_SHEET_V3?.bindHud(wheel,currentTableCharacter);
+ wheel.dataset.sceneWheel=sceneMode();atlas.append(wheel);
 }
 document.addEventListener("contextmenu",toggleAtlasWheel,true);
 document.addEventListener("contextmenu",e=>{if(currentTableRole!=="master"||sceneMode()!=="combat"||!e.target.closest(".table-play-area")||e.target.closest("input,textarea,select"))return;e.preventDefault();e.stopImmediatePropagation();masterWheel=!masterWheel;focusMasterStage()},true);
@@ -899,7 +901,19 @@ function renderResult(){
     const history=visibleCinematicRolls(),player=history.findLast(m=>!m.enemyInstanceId&&ids.has(String(m.characterId))),enemy=history.findLast(m=>m.enemyInstanceId);
     if(sceneMode()==="combat"&&(player||enemy)){
         if(!duel){duel=document.createElement("div");duel.id="ecoDuelResults";duel.setAttribute("aria-live","polite");document.querySelector(".table-play-area")?.append(duel)}
-        const html=[[player,"Jogador"],[enemy,"Ameaça"]].map(([roll,label])=>roll?`<div><small>${label}</small><strong>${esc(roll.total)}</strong></div>`:"<div></div>").join("");
+        const now=Date.now();
+        const html=[[player,"Jogador"],[enemy,"Ameaça"]].map(([roll,label])=>{
+            if(!roll)return "<div></div>";
+            const remaining=Number(roll.createdAt)+900-now;
+            if(remaining>0&&remaining<=900){
+                if(duel.dataset[label]!==String(roll.id)){
+                    duel.dataset[label]=String(roll.id);
+                    setTimeout(renderResult,remaining+10);
+                }
+                return '<div><small>'+label+'</small><strong class="eco-rolling-die" aria-label="Rolando">⚄</strong></div>';
+            }
+            return '<div><small>'+label+'</small><strong>'+esc(roll.total)+'</strong></div>';
+        }).join("");
         if(duel.innerHTML!==html)duel.innerHTML=html;
     }else duel?.remove();
     const root=document.getElementById("cinematicResult"),previousRoot=document.getElementById("cinematicPreviousResult");if(!root)return;
@@ -912,7 +926,7 @@ function scheduleResultRender(refreshCampaign=false){
     if(resultRenderFrame)return;
     resultRenderFrame=requestAnimationFrame(()=>{resultRenderFrame=0;if(refreshCampaign)refreshCurrentTableCampaign?.();renderResult()});
 }
-function refresh(){window.ECO_BLOOD_ASSIMILATION_AUTOMATION?.processPendingHealing?.();const mode=sceneMode(),background=currentTableCampaign?.sceneBackgrounds?.[mode]||(mode==="combat"?currentTableCampaign?.scene||currentTableCampaign?.background||"":""),signature=`${mode}:${background}`;if(signature!==lastNarrativeSceneSignature){lastNarrativeSceneSignature=signature;loadScene?.()}decorateTokens();if(currentTableRole==='master'&&mode==='combat')focusMasterStage();renderNarrativeStage();renderInitiative();renderHud();renderResult();document.body.classList.toggle("cinematic-master",currentTableRole==="master");document.body.classList.toggle("cinematic-player",currentTableRole==="player")}
+function refresh(){document.querySelectorAll("[data-scene-wheel]").forEach(w=>{if(w.dataset.sceneWheel!==sceneMode())w.remove()});window.ECO_BLOOD_ASSIMILATION_AUTOMATION?.processPendingHealing?.();const mode=sceneMode(),background=currentTableCampaign?.sceneBackgrounds?.[mode]||(mode==="combat"?currentTableCampaign?.scene||currentTableCampaign?.background||"":""),signature=`${mode}:${background}`;if(signature!==lastNarrativeSceneSignature){lastNarrativeSceneSignature=signature;loadScene?.()}decorateTokens();if(currentTableRole==='master'&&mode==='combat')focusMasterStage();renderNarrativeStage();renderInitiative();renderHud();renderResult();document.body.classList.toggle("cinematic-master",currentTableRole==="master");document.body.classList.toggle("cinematic-player",currentTableRole==="player")}
 
 window.openCinematicAbilities=openCinematicAbilities;
 window.ECO_CINEMATIC_SHEET={version:2,bodyMaximumsFor,repairCharacterTorso,changeCharacterLevel,openQuickAttackEditor,openCinematicSkills,openCinematicInventory,acquireAssimilation,removeAssimilation:removeCinematicAssimilation,clearResults:clearCinematicResults,persist:persistCinematicCharacter,splitQuickFormula:splitLegacyQuickFormula,ensureQuickFormulaParts,composeQuickFormula,quickFormulaBreakdown};
