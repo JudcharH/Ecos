@@ -156,3 +156,15 @@ body.cinematic-master #cinematicFormation .cinematic-entity-result{display:none!
 .region-point-card div{display:flex;gap:.4rem;margin-top:.35rem}
 .eco-atlas .region-point-card div button{font-size:.75rem;padding:.15rem .35rem}
 .eco-atlas .region-go{display:block;margin:.5rem 0 0 auto;background:#753c9a;color:white;padding:.25rem 1.1rem}
+
+body[data-scene-mode=combat] [data-token-side=player] .cinematic-token-name{display:none}
+body.cinematic-master[data-scene-mode=combat] nav#zoneMasterCamera:has([data-camera=cycle]){top:auto!important;bottom:1rem!important}
+.zone-threat-conditions{position:absolute;right:2%;top:35%;max-width:18%;pointer-events:auto}
+.zone-threat-conditions .eco-condition-strip{display:flex;flex-wrap:wrap}
+body .table-header{display:contents}
+.table-header .table-header-info,.table-header .table-role-badge{display:none}
+.table-header .table-header-actions{position:fixed;top:.35rem;left:.5rem;z-index:16}
+.hud-layout-narrative .hud-back{position:static;align-self:start}
+[data-scene-wheel]{z-index:30}
+
+.eco-rolling-die{animation:ecoDiceRoll .32s linear infinite}@keyframes ecoDiceRoll{to{transform:rotate(360deg)}}
