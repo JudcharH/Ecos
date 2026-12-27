@@ -59,7 +59,12 @@ function projectSheet(c){
         atlasInterest:scope&&!scope.owner?(sessionStorage.getItem("eco-interest-"+scope.sharedId)||""):"",
         ...projectedBody, combatZone:Math.min(3,integer(c.combatZone,3)),
         damageReduction:Object.fromEntries(["total","general","corporal","perfurante","sangue","morte","energia","conhecimento","medo"].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
-        ecoV3:{powers:(Array.isArray(c.ecoV3?.powers)?c.ecoV3.powers:[]).slice(0,32).map(v=>({name:str(v?.name),description:str(v?.description,160),category:str(v?.category,30),element:str(v?.element,30)}))},
+        ecoV3:{version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
+            ...(c.ecoV3?.experience?{experience:{
+                balance:integer(c.ecoV3.experience.balance,1000),highest:integer(c.ecoV3.experience.highest,99),
+                startingLevel:integer(c.ecoV3.experience.startingLevel,99),flatPM:!!c.ecoV3.experience.flatPM,
+                traits:(c.ecoV3.experience.traits||[]).map(t=>({name:str(t.name,60),rank:integer(t.rank,1000)}))
+            }}:{}),powers:(Array.isArray(c.ecoV3?.powers)?c.ecoV3.powers:[]).slice(0,256).map(v=>({id:str(v?.id,100),activation:str(v?.activation,30),specialistSkill:str(v?.specialistSkill,60),immuneCondition:str(v?.immuneCondition,50),name:str(v?.name),description:str(v?.description,160),category:str(v?.category,30),element:str(v?.element,30)}))},
         attributes:Object.fromEntries(["corpo","foco","nexo","presteza","vig"].filter(key=>attributes[key]!=null).map(key=>[key,integer(attributes[key],100)])),
         defense:{total:integer(c.defense?.total??status.defense)},
         combatPressure:integer(c.combatPressure),
