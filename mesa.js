@@ -6522,10 +6522,21 @@ function conditionAttribute(actor,key,value){
     if(key==="foco"&&conditionStacks(actor,"lento"))penalty+=4;
     return Math.max(0,value+(["corpo","foco"].includes(key)&&conditionStacks(actor,"transformado")?2:0)-penalty);
 }
-function naturalPerception(actor){
+const ECO_SUBATTRIBUTES=[["fortitude","Fortitude","corpo"],["presteza","Presteza","corpo"],["percepcao","Percepção","foco"],["vontade","Vontade","foco"],["deducao","Dedução","nexo"],["sobrevivencia","Sobrevivência","nexo"]];
+function ecoSubattribute(actor,key){
+    const entry=ECO_SUBATTRIBUTES.find(([id])=>id===key);
+    if(!entry)return 0;
+    const [,name,attribute]=entry;
+    const sheet=window.ECO_SHEET_V3;
+    const value=actor?.attributes?.[attribute]!=null&&sheet?sheet.effectiveAttribute(actor,attribute):conditionAttribute(actor,attribute,Number(actor?.[attribute]??1));
+    const bonus=sheet&&actor?sheet.itemSkillBonus(actor,name):0;
+    return Math.max(0,9+value+bonus-conditionSkillPenalty(actor,name)+(key==="percepcao"?perceptionModifiers(actor):0));
+}
+function naturalPerception(actor){return ecoSubattribute(actor,"percepcao")}
+function perceptionModifiers(actor){
     const round=Number(currentTableCampaign?.combat?.round)||1;
     const alert=(actor?.conditions||[]).some(c=>c?.id==="atento"&&Number(c.expiresRound)>round);
-    return Math.max(0,10+(Number(actor?.perceptionBonus)||0)+(alert?5:0)-conditionSkillPenalty(actor,"Percepção"));
+    return (Number(actor?.perceptionBonus)||0)+(alert?5:0);
 }
 function seesCombatTarget(observer,target){
     const hidden=(target?.conditions||[]).find(c=>c?.id==="furtivo");
@@ -8155,17 +8166,17 @@ function openPlayerInitiativePanel(){
                 </h3>
 
                 <p>
-                    A iniciativa utiliza Corpo e a perícia Presteza.
+                    A iniciativa usa Presteza. Empates são decididos com 1d12.
                 </p>
 
                 <p>
-                    Fórmula: 1d12 + ${escapeTableHTML(trainingFormula)} + ${corpo} de Corpo.
+                    Presteza atual: ${ecoSubattribute(currentTableCharacter,"presteza")}.
                 </p>
 
             </div>
 
 
-            <button type="button" class="initiative-attribute-button" data-attribute="corpo"><strong>Rolar Presteza</strong><span>Corpo ${corpo}</span></button>
+            <button type="button" class="initiative-attribute-button" data-attribute="corpo"><strong>Registrar iniciativa</strong><span>Corpo ${corpo}</span></button>
 
         </div>
 
@@ -8308,34 +8319,7 @@ function rollPlayerInitiative(
     }
 
 
-    const attributeValue=Math.max(0,Number(currentTableCharacter.attributes?.corpo??currentTableCharacter.corpo)||0);
-    const readiness =
-        getCharacterReadinessSkill(
-            currentTableCharacter
-        );
-
-
-    const trainingFormula =
-        readiness?.training &&
-        readiness.training !== "0"
-            ? readiness.training
-            : "0";
-
-
-    const skillModifier =
-        (
-            Number(
-                readiness?.bonus
-            ) || 0
-        )
-        - Math.abs(Number(readiness?.penalty??readiness?.penalidade)||0);
-
-
-    const initiativeRoll=rollCharacterTrainedTest(trainingFormula,attributeValue+skillModifier);
-    if(!initiativeRoll)return;
-    const principalRoll=initiativeRoll.principalRoll;
-    const trainingValue=initiativeRoll.trainingTotal;
-    const total=initiativeRoll.total;
+    const total=ecoSubattribute(currentTableCharacter,"presteza");
     if(currentTableCampaign.sharedGuest){
         window.ECO_ONLINE_TABLE?.guestCommand("initiative",total);
         closeCurrentPanel();
@@ -8355,25 +8339,6 @@ function rollPlayerInitiative(
         attributeName;
 
 
-    participant.attributeValue =
-        attributeValue;
-
-
-    participant.principalRoll=principalRoll;
-
-
-    participant.readinessTraining =
-        initiativeRoll.trainingFormula;
-
-
-    participant.readinessRoll =
-        trainingValue;
-
-
-    participant.modifier =
-        skillModifier;
-
-
     participant.rolledAt =
         Date.now();
 
@@ -8387,33 +8352,7 @@ function rollPlayerInitiative(
     saveTableCampaign();
 
 
-    const detail = [
-
-        `1d12 [${principalRoll}]`,
-
-        `Corpo ${attributeValue >= 0 ? "+" : ""}${attributeValue}`,
-
-        initiativeRoll.trainingFormula !== "0"
-            ? `Presteza ${initiativeRoll.trainingFormula} = ${trainingValue}`
-            : "Presteza sem treino",
-
-        skillModifier
-            ? `modificador ${skillModifier >= 0 ? "+" : ""}${skillModifier}`
-            : ""
-
-    ]
-        .filter(Boolean)
-        .join(" • ");
-
-
-    addRollChatMessage(
-        `Iniciativa • ${currentTableCharacter.name}`,
-        initiativeRoll.formula,
-        total,
-        detail
-    );
-
-
+    addRollChatMessage(`Iniciativa • ${currentTableCharacter.name}`,"Presteza",total,"Subatributo de Corpo");
     closeCurrentPanel();
 
 
@@ -8442,24 +8381,10 @@ function rollEnemyInitiatives(){
             const enemy=placed.find(item=>String(item.enemyId||item.id)===String(participant.enemyId));
             if(!enemy)return;
 
-            const result=rollEnemyTrainedTest(enemy,"Presteza","corpo");
-            if(!result)return;
-
+            participant.result=ecoSubattribute(enemy,"presteza");
             participant.rolled=true;
-            participant.result=result.total;
-            participant.attribute="corpo";
-            participant.attributeValue=result.attributeValue;
-            participant.readinessTraining=result.trainingFormula;
-            participant.modifier=result.modifier;
-            participant.critical=result.critical;
             participant.rolledAt=Date.now();
-
-            rollMessages.push({
-                label:`Iniciativa • ${enemy.name||participant.name||"Ameaça"}${result.critical?" • CRÍTICO":""}`,
-                formula:result.formula,
-                total:result.total,
-                detail:`${enemyRollDetail(result)}${result.critical?" • d12 principal = 12 • dado de treino adicional":""}`
-            });
+            rollMessages.push({label:"Iniciativa • "+(enemy.name||"Ameaça"),formula:"Presteza",total:participant.result,detail:"Subatributo de Corpo"});
         });
 
     currentTableCampaign.combat.updatedAt=Date.now();
@@ -9445,6 +9370,11 @@ function finalizeInitiativeIfReady(){
     }
 
 
+    for(const actor of participants){
+        if(participants.some(other=>other!==actor&&Number(other.result)===Number(actor.result))){
+            actor.tieRoll=rollDiceExpression("1d12").total;
+        }
+    }
     const ordered =
         [...participants]
             .sort(
@@ -9466,13 +9396,7 @@ function finalizeInitiativeIfReady(){
                     }
 
 
-                    const attributeDifference =
-                        Number(
-                            second.attributeValue
-                        ) -
-                        Number(
-                            first.attributeValue
-                        );
+                    const attributeDifference=(second.tieRoll||0)-(first.tieRoll||0);
 
 
                     if(attributeDifference !== 0){
