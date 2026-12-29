@@ -58,7 +58,9 @@ function projectSheet(c){
         id:str(c.id,100),updatedAt:integer(c.updatedAt,Number.MAX_SAFE_INTEGER),name:str(c.name)||"Personagem",title:str(c.title),photo:asset(c.photo),level:Math.max(1,integer(c.level,100)),lifeMode:c.lifeMode==="body"?"body":"classic",
         age:integer(c.age,99999),atlasInterest:scope&&!scope.owner?(sessionStorage.getItem("eco-interest-"+scope.sharedId)||""):"",
         ...projectedBody, combatZone:Math.min(3,integer(c.combatZone,3)),
-        damageReduction:Object.fromEntries(["total","general","corporal","perfurante","sangue","morte","energia","conhecimento","medo"].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
+        damageReduction:{...Object.fromEntries(["total","general","manual","itemBonus",...CHARACTER_RD_TYPES].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
+            typedVersion:c.damageReduction?.typedVersion===1?1:0,
+            byType:Object.fromEntries(Object.entries(c.damageReduction?.byType||{}).map(([key,value])=>[key,integer(value)]))},
         ecoV3:{trueDamage:integer(c.ecoV3?.trueDamage,99999),version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
             ...(c.ecoV3?.experience?{experience:{
                 ...(c.ecoV3.experience.base?{base:{
@@ -412,7 +414,7 @@ function applyReceipt(character,receipt,rd){
     if(receipt.spentMiragem)consumeMiragem(character);
     if(receipt.spentDodge)spendPreparedReaction(character,"reacao-esquiva");
     if(receipt.spentCounter)takeCounter(character,{},"player");
-    if(receipt.hit&&applySpecialDamage(character,receipt.damageType,receipt.damage,true)!==null){
+    if(receipt.hit&&applySpecialDamage(character,receipt.damageType,Math.max(0,receipt.damage-rd-receipt.blockBonus),true)!==null){
         character.combatPressure=integer(character.combatPressure)+2;
         character.ecoOnlineReceipts=[...seen.slice(-39),receipt.id];
         return true;
