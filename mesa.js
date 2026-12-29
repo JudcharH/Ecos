@@ -1508,30 +1508,24 @@ function activeTableSceneMode(){const mode=String(currentTableCampaign?.sceneMod
 function tableSceneForMode(mode=activeTableSceneMode()){const online=window.ECO_ONLINE_TABLE?.getScene(mode);if(online!==undefined)return online;const scenes=currentTableCampaign?.sceneBackgrounds||{};if(atlasImageKey(mode)!==mode)return scenes[atlasImageKey(mode)]||"";return scenes[mode]||(mode==="combat"?(currentTableCampaign?.scene||currentTableCampaign?.background||""):"")}
 function setTableSceneForMode(mode,value){currentTableCampaign.sceneBackgrounds=currentTableCampaign.sceneBackgrounds||{};currentTableCampaign.sceneBackgrounds[atlasImageKey(mode)]=value;if(mode==="combat"&&atlasImageKey(mode)===mode)currentTableCampaign.scene=value}
 
-const CHARACTER_RD_TYPES=["mundana","balistico","perfuracao","corte","impacto","fogo","sangue","energia","morte","conhecimento","medo"];
-const MUNDANE_DAMAGE_TYPES=new Set(["corporal","balistico","perfuracao","corte","impacto"]);
+const CHARACTER_RD_TYPES=["corporal","perfurante","energia","fogo","sangue","veneno","ruina","temporal","mental","obliteracao","verdadeiro"];
 function normalizeTableDamageType(value){
-    const normalized=String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
-    if(normalized.includes("bal"))return "balistico";
-    if(normalized.includes("perf"))return "perfuracao";
-    if(normalized.includes("cort"))return "corte";
-    if(normalized.includes("impact"))return "impacto";
-    if(normalized.includes("fogo"))return "fogo";
-    if(normalized.includes("sang"))return "sangue";
-    if(normalized.includes("energ"))return "energia";
-    if(normalized.includes("mort"))return "morte";
-    if(normalized.includes("conhec"))return "conhecimento";
-    if(normalized.includes("medo"))return "medo";
-    return normalized||"impacto";
+    const id=String(value||"corporal").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+    if(id.startsWith("temporal"))return "temporal";
+    return ({impacto:"corporal",corte:"corporal",mundana:"corporal",balistico:"perfurante",perfuracao:"perfurante"})[id]||id;
 }
 function ensureCharacterDamageReduction(character){
-    const rd=character.damageReduction=character.damageReduction&&typeof character.damageReduction==="object"?character.damageReduction:{};
-    rd.byType=rd.byType&&typeof rd.byType==="object"?rd.byType:{};
-    const legacy=Math.max(0,Number(rd.total??rd.base)||0);
-    if(rd.byType.mundana===undefined)rd.byType.mundana=legacy;
-    CHARACTER_RD_TYPES.forEach(type=>rd.byType[type]=Math.max(0,Number(rd.byType[type])||0));
-    if(rd.total===undefined)rd.total=rd.byType.mundana;
-    if(rd.base===undefined)rd.base=rd.byType.mundana;
+    const rd=character.damageReduction||={};
+    if(rd.typedVersion===1&&rd.byType)return rd;
+    const old=rd.byType||{};
+    const physical=Math.max(0,Number(rd.manual??old.mundana??rd.base??((rd.total||0)-(rd.itemBonus||0)))||0);
+    rd.byType={...old};
+    for(const type of CHARACTER_RD_TYPES){
+        const aliases=type==="corporal"?["impacto","corte"]:type==="perfurante"?["balistico","perfuracao"]:[];
+        const previous=Math.max(0,Number(old[type]??rd[type])||0,...aliases.map(key=>Number(old[key])||0));
+        rd.byType[type]=previous+(["corporal","perfurante"].includes(type)?physical:0);
+    }
+    rd.typedVersion=1;
     return rd;
 }
 function characterOwnsAbility(character,abilityId){
@@ -1541,9 +1535,9 @@ function characterOwnsAbility(character,abilityId){
 }
 function characterDamageReductionFor(character,damageType){
     const rd=ensureCharacterDamageReduction(character),type=normalizeTableDamageType(damageType);
-    const mundane=Math.max(0,Number(rd.total??rd.byType.mundana)||0);
+    const physical=type==="corporal"||type==="perfurante";
     const resistant=characterOwnsAbility(character,"resistente")?3:0;
-    return Math.max(0,(MUNDANE_DAMAGE_TYPES.has(type)?mundane:0)+(type!=="mundana"?(Number(rd.byType[type])||0):0)+resistant);
+    return Math.max(0,(Number(rd.byType[type])||0)+(physical?(Number(rd.itemBonus)||0):0)+resistant);
 }
 function pendingCharacterDamageReduction(character){
     const type=pendingDamageApplication?.damageType||pendingDamageApplication?.element||pendingDamageApplication?.type||"impacto";
@@ -12842,7 +12836,8 @@ function applyPendingDamageToTarget(
     if(["mental","temporal","temporal-rejuvenescer","verdadeiro"].includes(specialType)){
         const actor=type==="player"?getLiveCharacter(entity.characterId):entity;
         if(!actor)return;
-        const amount=pendingDamageApplication.damage;
+        const reduction=type==="player"?pendingCharacterDamageReduction(actor):0;
+        const amount=Math.max(0,pendingDamageApplication.damage-reduction);
         const detail=applySpecialDamage(actor,specialType,amount,type==="player");
         if(type==="player")saveDamagedCharacter(actor);
         const message=currentTableCampaign.chatMessages?.find(m=>m.id===pendingDamageApplication.messageId);
