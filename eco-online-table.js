@@ -59,8 +59,8 @@ function projectSheet(c){
         age:integer(c.age,99999),atlasInterest:scope&&!scope.owner?(sessionStorage.getItem("eco-interest-"+scope.sharedId)||""):"",
         ...projectedBody, combatZone:Math.min(3,integer(c.combatZone,3)),
         damageReduction:{...Object.fromEntries(["total","general","manual","itemBonus",...CHARACTER_RD_TYPES].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
-            typedVersion:c.damageReduction?.typedVersion===1?1:0,
-            byType:Object.fromEntries(Object.entries(c.damageReduction?.byType||{}).map(([key,value])=>[key,integer(value)]))},
+            typedVersion:integer(c.damageReduction?.typedVersion,2),
+            byType:Object.fromEntries(Object.entries(c.damageReduction?.byType||{}).map(([key,value])=>[key,c.damageReduction?.typedVersion===2?(["half","immune"].includes(value)?value:"none"):integer(value)]))},
         ecoV3:{trueDamage:integer(c.ecoV3?.trueDamage,99999),version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
             ...(c.ecoV3?.experience?{experience:{
                 ...(c.ecoV3.experience.base?{base:{
@@ -472,7 +472,7 @@ async function receiveCombat(s){
         const character=currentTableCharacter;
         if(!character)return;
         ensureCharacterHeart(character);
-        if(applyReceipt(character,receipt,characterDamageReductionFor(character,receipt.damageType||"impacto"))){
+        if(applyReceipt(character,receipt,characterDamageReductionFor(character,receipt.damageType||"impacto",receipt.damage))){
             if(character.heart.current<=0)markCharacterDead(character);
             if(!saveDamagedCharacter(character))throw new Error("Não foi possível salvar a ficha.");
             document.dispatchEvent(new CustomEvent("eco:v3-render"));
