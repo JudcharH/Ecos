@@ -1516,16 +1516,17 @@ function normalizeTableDamageType(value){
 }
 function ensureCharacterDamageReduction(character){
     const rd=character.damageReduction||={};
-    if(rd.typedVersion===1&&rd.byType)return rd;
+    if(rd.typedVersion===2&&rd.byType)return rd;
     const old=rd.byType||{};
     const physical=Math.max(0,Number(rd.manual??old.mundana??rd.base??((rd.total||0)-(rd.itemBonus||0)))||0);
     rd.byType={...old};
     for(const type of CHARACTER_RD_TYPES){
         const aliases=type==="corporal"?["impacto","corte"]:type==="perfurante"?["balistico","perfuracao"]:[];
         const previous=Math.max(0,Number(old[type]??rd[type])||0,...aliases.map(key=>Number(old[key])||0));
-        rd.byType[type]=previous+(["corporal","perfurante"].includes(type)?physical:0);
+        const numeric=rd.typedVersion===1?Number(old[type])||0:previous+(["corporal","perfurante"].includes(type)?physical:0);
+        rd.byType[type]=numeric>0?"half":"none";
     }
-    rd.typedVersion=1;
+    rd.typedVersion=2;
     return rd;
 }
 function characterOwnsAbility(character,abilityId){
@@ -1533,15 +1534,21 @@ function characterOwnsAbility(character,abilityId){
     const wanted=normalize(abilityId),collections=[character?.abilities,character?.acquiredAbilities,character?.habilidades,character?.systemData?.abilities];
     return collections.some(collection=>Array.isArray(collection)&&collection.some(item=>normalize(typeof item==="string"?item:item?.id||item?.abilityId||item?.name)===wanted));
 }
-function characterDamageReductionFor(character,damageType){
-    const rd=ensureCharacterDamageReduction(character),type=normalizeTableDamageType(damageType);
-    const physical=type==="corporal"||type==="perfurante";
-    const resistant=characterOwnsAbility(character,"resistente")?3:0;
-    return Math.max(0,(Number(rd.byType[type])||0)+(physical?(Number(rd.itemBonus)||0):0)+resistant);
+function characterResistance(character,damageType){
+    const type=normalizeTableDamageType(damageType),rd=ensureCharacterDamageReduction(character);
+    const selected=rd.byType[type];
+    if(selected==="immune"||selected==="half")return selected;
+    if((["corporal","perfurante"].includes(type)&&Number(rd.itemBonus)>0)||characterOwnsAbility(character,"resistente"))return "half";
+    return "none";
+}
+function characterDamageReductionFor(character,damageType,amount=0){
+    const damage=Math.max(0,Math.trunc(Number(amount)||0)),mode=characterResistance(character,damageType);
+    if(mode==="immune")return damage;
+    return mode==="half"?damage-Math.floor(damage/2):0;
 }
 function pendingCharacterDamageReduction(character){
     const type=pendingDamageApplication?.damageType||pendingDamageApplication?.element||pendingDamageApplication?.type||"impacto";
-    const typed=characterDamageReductionFor(character,type),context=currentTableCampaign?.combat?.damageContext;
+    const typed=characterDamageReductionFor(character,type,pendingDamageApplication.damage),context=currentTableCampaign?.combat?.damageContext;
     const contextMatches=context?.active===true&&context.consumed!==true&&context.targetCharacterId===character.id;
     character.status=character.status||{};
     const preparedEntries=Array.isArray(character.status.preparedDamageReduction)?character.status.preparedDamageReduction:[];
@@ -6655,7 +6662,7 @@ function tickTurnConditions(participant){
         if(!roll)continue;
         if(type==="enemy")actor=combatModel(type,id);
         const damageType=tick.id==="chamas"?"energia":"corporal";
-        const rd=tick.id==="sangramento"?0:type==="enemy"?Number(actor.rd)||0:characterDamageReductionFor(actor,damageType);
+        const rd=tick.id==="sangramento"?0:type==="enemy"?Number(actor.rd)||0:characterDamageReductionFor(actor,damageType,roll.total);
         conditionDamage(type==="enemy"?combatModel(type,id):actor,type,Math.max(0,roll.total-rd),tick.label);
         addRollChatMessage(tick.label+" • "+actor.name,formula,roll.total,enemyRollDetail(roll));
     }
@@ -6705,7 +6712,7 @@ function deliverCounter(counter){
     const base=type==="enemy"?String(weapon.damage).replace(/corpo/gi,conditionAttribute(actor,"corpo",Number(actor.corpo)||0)):resolveCharacterFormula(weapon.damage,actor);
     const extra=(roll.critical?2:0)+(conditionStacks(target,"vulneravel")?1:0);
     const damage=rollDiceExpression(extra?addEnemyDamageDice(base,extra):base);
-    if(damage)conditionDamage(combatModel(targetType,counter.targetId)||target,targetType,Math.max(0,damage.total-(targetType==="enemy"?Number(target.rd)||0:characterDamageReductionFor(target,weapon.damageType))),"Contra-golpe");
+    if(damage)conditionDamage(combatModel(targetType,counter.targetId)||target,targetType,Math.max(0,damage.total-(targetType==="enemy"?Number(target.rd)||0:characterDamageReductionFor(target,weapon.damageType,damage.total))),"Contra-golpe");
 }
 function ampararDamage(actor,damage){
     return damage>0&&spendPreparedReaction(actor,"reacao-amparar")?Math.floor(damage/2):damage;
