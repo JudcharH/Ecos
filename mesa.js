@@ -7556,6 +7556,7 @@ attackName:
         ""
     ),
 
+damageType:metadata.damageType||metadata.element||(metadata.attackIndex!=null?currentTableCharacter?.attacks?.[metadata.attackIndex]?.damageType:null)||null,
 attackSkill:
     metadata.attackSkill ||
     null,
@@ -12774,6 +12775,28 @@ function markDamageTargets(){
 =              APLICAR DANO AO ALVO
 ==========================================================*/
 
+function applySpecialDamage(actor,type,amount,isPlayer){
+    if(!["mental","temporal","temporal-rejuvenescer","verdadeiro"].includes(type))return null;
+    const value=Math.max(0,Math.trunc(Number(amount)||0));
+    const status=actor.status||={};
+    if(type==="mental"){
+        const before=Number(status.pmAtual??status.pdAtual??actor.pm??0);
+        status.pmAtual=status.pdAtual=Math.max(0,before-value);
+        return "PM: "+before+" → "+status.pmAtual;
+    }
+    if(type.startsWith("temporal")){
+        const before=Number(actor.age)||0;
+        actor.age=Math.max(0,before+(type==="temporal"?value:-value));
+        return "Idade: "+before+" → "+actor.age;
+    }
+    const before=Number(status.pvMax??actor.pv??status.pvAtual??0);
+    status.pvMax=Math.max(0,before-value);
+    if(isPlayer){
+        actor.ecoV3||={};
+        actor.ecoV3.trueDamage=(Number(actor.ecoV3.trueDamage)||0)+before-status.pvMax;
+    }
+    return "PV máximos: "+before+" → "+status.pvMax;
+}
 function applyPendingDamageToTarget(
     type,
     entity
@@ -12815,6 +12838,21 @@ function applyPendingDamageToTarget(
         return;
     }
 
+    const specialType=pendingDamageApplication.damageType;
+    if(["mental","temporal","temporal-rejuvenescer","verdadeiro"].includes(specialType)){
+        const actor=type==="player"?getLiveCharacter(entity.characterId):entity;
+        if(!actor)return;
+        const amount=pendingDamageApplication.damage;
+        const detail=applySpecialDamage(actor,specialType,amount,type==="player");
+        if(type==="player")saveDamagedCharacter(actor);
+        const message=currentTableCampaign.chatMessages?.find(m=>m.id===pendingDamageApplication.messageId);
+        if(message){message.applied=true;message.appliedAt=Date.now()}
+        const context=currentTableCampaign.combat?.damageContext;
+        if(context?.active){context.active=false;context.consumed=true}
+        saveTableCampaign();cancelDamageTargetSelection();renderCombatPositions();renderPublicChat();
+        addSystemChatMessage((actor.name||"Alvo")+" • "+detail);
+        return;
+    }
     if(type==="enemy"){
         applyDamageToEnemy(entity);
         return;
