@@ -30,7 +30,7 @@ function publicRoll(v){
         id:str(v.id,100),type:"roll",author:str(v.author,80),role:str(v.role,20),characterId:str(v.characterId,100),
         label:str(v.label,140),formula:str(v.formula,120),total:Number.isFinite(Number(v.total))?Math.trunc(Number(v.total)):0,
         detail:str(v.detail,180),rollKind:str(v.rollKind,30),attackName:str(v.attackName,80),attackSkill:str(v.attackSkill,40),
-        element:str(v.element,30),isRitual:v.isRitual===true,isCounterAttack:v.isCounterAttack===true,
+        damageType:str(v.damageType,40),element:str(v.element,30),isRitual:v.isRitual===true,isCounterAttack:v.isCounterAttack===true,
         enemyInstanceId:str(v.enemyInstanceId,100),attackVariant:str(v.attackVariant,20),enemyCritical:v.enemyCritical===true,
         playerCritical:v.playerCritical===true,success:typeof v.success==="boolean"?v.success:null,
         testSuccess:typeof v.testSuccess==="boolean"?v.testSuccess:null,dt:integer(v.dt,1000),resistanceDT:integer(v.resistanceDT,1000),
@@ -56,10 +56,10 @@ function projectSheet(c){
     const projectedBody=projectBody(c);
     return {
         id:str(c.id,100),updatedAt:integer(c.updatedAt,Number.MAX_SAFE_INTEGER),name:str(c.name)||"Personagem",title:str(c.title),photo:asset(c.photo),level:Math.max(1,integer(c.level,100)),lifeMode:c.lifeMode==="body"?"body":"classic",
-        atlasInterest:scope&&!scope.owner?(sessionStorage.getItem("eco-interest-"+scope.sharedId)||""):"",
+        age:integer(c.age,99999),atlasInterest:scope&&!scope.owner?(sessionStorage.getItem("eco-interest-"+scope.sharedId)||""):"",
         ...projectedBody, combatZone:Math.min(3,integer(c.combatZone,3)),
         damageReduction:Object.fromEntries(["total","general","corporal","perfurante","sangue","morte","energia","conhecimento","medo"].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
-        ecoV3:{version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
+        ecoV3:{trueDamage:integer(c.ecoV3?.trueDamage,99999),version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
             ...(c.ecoV3?.experience?{experience:{
                 ...(c.ecoV3.experience.base?{base:{
                     attributes:Object.fromEntries(["corpo","foco","nexo"].map(k=>[k,integer(c.ecoV3.experience.base.attributes?.[k],99)])),
@@ -68,7 +68,7 @@ function projectSheet(c){
                     skills:Object.fromEntries(Object.entries(c.ecoV3.experience.base.skills||{}).map(([k,n])=>[str(k,100),integer(n,3)])),
                     powers:(c.ecoV3.experience.base.powers||[]).map(id=>str(id,100))
                 }}:{}),
-                balance:integer(c.ecoV3.experience.balance,1000),highest:integer(c.ecoV3.experience.highest,99),
+                initialGrant:!!c.ecoV3.experience.initialGrant,balance:integer(c.ecoV3.experience.balance,1000),highest:integer(c.ecoV3.experience.highest,99),
                 startingLevel:integer(c.ecoV3.experience.startingLevel,99),flatPM:!!c.ecoV3.experience.flatPM,
                 traits:(c.ecoV3.experience.traits||[]).map(t=>({name:str(t.name,60),rank:integer(t.rank,1000)}))
             }}:{}),powers:(Array.isArray(c.ecoV3?.powers)?c.ecoV3.powers:[]).slice(0,256).map(v=>({id:str(v?.id,100),activation:str(v?.activation,30),specialistSkill:str(v?.specialistSkill,60),immuneCondition:str(v?.immuneCondition,50),name:str(v?.name),description:str(v?.description,160),category:str(v?.category,30),element:str(v?.element,30)}))},
@@ -80,7 +80,7 @@ function projectSheet(c){
         conditions:(Array.isArray(c.conditions)?c.conditions:[]).slice(0,40).map(v=>typeof v==="string"?str(v):{id:str(v?.id),name:str(v?.name),stacks:Math.max(1,integer(v?.stacks,100)),stealth:Number(v?.stealth)||0,expiresRound:integer(v?.expiresRound),source:str(v?.source),locked:!!v?.locked,pairId:str(v?.pairId),partnerType:str(v?.partnerType),partnerId:str(v?.partnerId),weapons:(Array.isArray(v?.weapons)?v.weapons:[]).slice(0,100).map(w=>({name:str(w.name),damage:str(w.damage),skill:str(w.skill),damageType:str(w.damageType)}))}).filter(Boolean),
         skills:skills.slice(0,50).map(v=>({name:str(v?.name||v?.id),training:str(v?.training||v?.treino,24),bonus:integer(v?.bonus,100),penalty:integer(v?.penalty??v?.penalidade,100)})),
         attacks:attacks.slice(0,30).map(v=>({
-            name:str(v?.name),attack:str(v?.attack||v?.roll,100),damage:str(v?.damage||v?.dano,100),
+            damageType:str(v?.damageType,40),name:str(v?.name),attack:str(v?.attack||v?.roll,100),damage:str(v?.damage||v?.dano,100),
             skill:str(v?.skill||v?.skillName,30),isHealing:v?.isHealing===true,extraPA:integer(v?.extraPA,5),
             ignoreRD:integer(v?.ignoreRD,100),targetPositions:Array.isArray(v?.targetPositions)?v.targetPositions.map(pos).filter(Boolean).slice(0,6):[]
         })),
@@ -412,6 +412,11 @@ function applyReceipt(character,receipt,rd){
     if(receipt.spentMiragem)consumeMiragem(character);
     if(receipt.spentDodge)spendPreparedReaction(character,"reacao-esquiva");
     if(receipt.spentCounter)takeCounter(character,{},"player");
+    if(receipt.hit&&applySpecialDamage(character,receipt.damageType,receipt.damage,true)!==null){
+        character.combatPressure=integer(character.combatPressure)+2;
+        character.ecoOnlineReceipts=[...seen.slice(-39),receipt.id];
+        return true;
+    }
     const damage=ampararDamage(character,Math.max(0,receipt.damage-rd-receipt.blockBonus));
     const absorbed=Math.min(Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV)),damage);
     const remaining=damage-absorbed,before=integer(status.pvAtual);
