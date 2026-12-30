@@ -61,7 +61,7 @@ function projectSheet(c){
         damageReduction:{...Object.fromEntries(["total","general","manual","itemBonus",...CHARACTER_RD_TYPES].filter(key=>c.damageReduction?.[key]!=null).map(key=>[key,integer(c.damageReduction[key])])),
             typedVersion:integer(c.damageReduction?.typedVersion,2),
             byType:Object.fromEntries(Object.entries(c.damageReduction?.byType||{}).map(([key,value])=>[key,c.damageReduction?.typedVersion===2?(["half","immune"].includes(value)?value:"none"):integer(value)]))},
-        ecoV3:{trueDamage:integer(c.ecoV3?.trueDamage,99999),version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
+        ecoV3:{fortificationEncounter:str(c.ecoV3?.fortificationEncounter,100),trueDamage:integer(c.ecoV3?.trueDamage,99999),version:integer(c.ecoV3?.version,100),pvAdjustment:Number(c.ecoV3?.pvAdjustment)||0,pmAdjustment:Number(c.ecoV3?.pmAdjustment)||0,
             ...(c.ecoV3?.experience?{experience:{
                 ...(c.ecoV3.experience.base?{base:{
                     attributes:Object.fromEntries(["corpo","foco","nexo"].map(k=>[k,integer(c.ecoV3.experience.base.attributes?.[k],99)])),
@@ -137,10 +137,10 @@ function projectCombat(combat={},rollMessages=[]){
     // que todos os clientes resolvam a mesma barra sem depender do cache local.
     const playerVitals=Object.fromEntries(Object.entries(combat.playerVitals||{}).slice(0,24).map(([id,v])=>[
         str(id,100),
-        {conditions:visibleConditions(v?.conditions),combatZone:integer(v?.combatZone,3),pmAtual:integer(v?.pmAtual),paAtual:integer(v?.paAtual),defense:integer(v?.defense),pvAtual:integer(v?.pvAtual),pvMax:integer(v?.pvMax),pvTemp:integer(v?.pvTemp),wounded:v?.wounded===true,lifeMode:v?.lifeMode==="body"?"body":"classic",...projectBody(v||{})}
+        {fortificationEncounter:str(v?.fortificationEncounter,100),conditions:visibleConditions(v?.conditions),combatZone:integer(v?.combatZone,3),pmAtual:integer(v?.pmAtual),paAtual:integer(v?.paAtual),defense:integer(v?.defense),pvAtual:integer(v?.pvAtual),pvMax:integer(v?.pvMax),pvTemp:integer(v?.pvTemp),wounded:v?.wounded===true,lifeMode:v?.lifeMode==="body"?"body":"classic",...projectBody(v||{})}
     ]).filter(([id])=>id));
     return {
-        onlineEncounterId:str(combat.onlineEncounterId),
+        fortificationEncounter:str(combat.fortificationEncounter,100),onlineEncounterId:str(combat.onlineEncounterId),
         active:combat.active===true,round:integer(combat.round),currentTurnIndex:integer(combat.currentTurnIndex,23),
         waitingNextRound:combat.waitingNextRound===true,
         hostHeartbeat:integer(combat.hostHeartbeat,Number.MAX_SAFE_INTEGER),
@@ -165,7 +165,7 @@ function playerVitalIndex(sheets,roster=[]){
     for(const entry of (Array.isArray(roster)?roster:[]).slice(0,12)){
         const uid=str(entry.uid,100),sheet=sheets.get("eco-player-"+uid)||sheets.get(str(entry.characterId,100)),characterId=str(sheet?.id||entry.characterId,100);
         if(!uid||!sheet)continue;
-        const vital={conditions:visibleConditions(sheet.conditions),combatZone:integer(sheet.combatZone,3),pmAtual:integer(sheet.status?.pmAtual),paAtual:integer(sheet.status?.paAtual),defense:integer(sheet.defense?.total),pvAtual:integer(sheet.status?.pvAtual),pvMax:integer(sheet.status?.pvMax),pvTemp:integer(sheet.status?.pvTemp),wounded:(sheet.conditions||[]).some(value=>String(typeof value==="string"?value:value?.id||value?.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado"),lifeMode:sheet.lifeMode==="body"?"body":"classic",body:sheet.body||{},bodyMaximums:sheet.bodyMaximums||{},bodyState:sheet.bodyState||{},heart:sheet.heart||{current:0,max:0}};
+        const vital={fortificationEncounter:str(sheet.ecoV3?.fortificationEncounter,100),conditions:visibleConditions(sheet.conditions),combatZone:integer(sheet.combatZone,3),pmAtual:integer(sheet.status?.pmAtual),paAtual:integer(sheet.status?.paAtual),defense:integer(sheet.defense?.total),pvAtual:integer(sheet.status?.pvAtual),pvMax:integer(sheet.status?.pvMax),pvTemp:integer(sheet.status?.pvTemp),wounded:(sheet.conditions||[]).some(value=>String(typeof value==="string"?value:value?.id||value?.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()==="machucado"),lifeMode:sheet.lifeMode==="body"?"body":"classic",body:sheet.body||{},bodyMaximums:sheet.bodyMaximums||{},bodyState:sheet.bodyState||{},heart:sheet.heart||{current:0,max:0}};
         result["eco-player-"+uid]=vital;
         if(characterId)result[characterId]=vital;
     }
@@ -179,12 +179,14 @@ function applyHostVitals(s,character=currentTableCharacter){
     if(typeof getLiveCharacter==="function"){const live=getLiveCharacter(character.id);if(live)targets.add(live);}
     for(const target of targets){
         target.status=target.status&&typeof target.status==="object"?target.status:{};
-        for(const key of ["pvAtual","pvMax","pvTemp"]){if(vital[key]!=null)target.status[key]=integer(vital[key]);}
+        const pendingFortification=s.combat?.active&&s.combat.fortificationEncounter&&target.ecoV3?.fortificationEncounter===s.combat.fortificationEncounter&&vital.fortificationEncounter!==s.combat.fortificationEncounter;
+        for(const key of ["pvAtual","pvMax","pvTemp"]){if(key==="pvTemp"&&pendingFortification)continue;if(vital[key]!=null)target.status[key]=integer(vital[key]);}
         if(vital.lifeMode)target.lifeMode=vital.lifeMode==="body"?"body":"classic";
         if(vital.body&&typeof vital.body==="object")target.body={...(target.body||{}),...vital.body};
         if(vital.bodyMaximums&&typeof vital.bodyMaximums==="object")target.bodyMaximums={...(target.bodyMaximums||{}),...vital.bodyMaximums};
         if(vital.bodyState&&typeof vital.bodyState==="object")target.bodyState={...(target.bodyState||{}),...vital.bodyState};
         if(vital.heart&&typeof vital.heart==="object")target.heart={...(target.heart||{}),...vital.heart};
+        if(pendingFortification&&target.body)target.body.temporaryPV=target.status.pvTemp;
         persistCanonicalCharacter(target);
     }
     if(typeof currentTableCampaign!=="undefined")for(const entry of currentTableCampaign?.players||[]){
@@ -646,6 +648,7 @@ function apply(s){
             const {turnOrder,initiativeRequest}=s.combat;
             currentTableCampaign.combat={...s.combat,turnOrder:turnOrder.map(map),initiativeRequest:initiativeRequest?{...initiativeRequest,participants:initiativeRequest.participants.map(map)}:null};
             applyHostVitals(s,currentTableCharacter);
+            if(s.combat.active&&window.ECO_SHEET_V3?.grantFortification(currentTableCharacter,s.combat.fortificationEncounter)){saveDamagedCharacter(currentTableCharacter);queueMicrotask(sync)}
         }
         currentTableCampaign.players=[...local,...joined];
         for(const entry of currentTableCampaign.players){
