@@ -227,7 +227,7 @@ function toggleAtlasWheel(event){
  if(master)host.innerHTML=masterWheelHtml();
  else{
  const items=[["attributes","Atributos + nível"],["skills","Perícias"],["inventory","Inventário"],["dice","Dados"],["notes","Anotações"]];
- host.innerHTML='<div class="zone-wheel" aria-label="Ficha"><button style="--i:0" disabled>Teia</button>'+items.map(([key,label],i)=>'<button style="--i:'+(i+1)+'" data-v3="'+key+'">'+label+'</button>').join("")+'<button class="hub">Voltar</button></div>';
+ host.innerHTML='<div class="zone-wheel" aria-label="Ficha"><button style="--i:0" data-v3="powers">Teia</button>'+items.map(([key,label],i)=>'<button style="--i:'+(i+1)+'" data-v3="'+key+'">'+label+'</button>').join("")+'<button class="hub">Voltar</button></div>';
  }
  const wheel=host.firstElementChild;
  if(master)for(const button of wheel.querySelectorAll(".master-sector button"))Object.assign(button.style,{position:"static",transform:"none",maxWidth:"none"});
