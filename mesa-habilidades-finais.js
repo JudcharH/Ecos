@@ -27,7 +27,7 @@ function heal(character,amount,source){
     const state=abilityState(),gradual=useBucket("recuperacao-gradual",character),canGradual=has(character,"recuperacao-gradual")&&!gradual.uses;
     if(canGradual){total+=attr(character,"corpo");gradual.state.uses[gradual.key]=1;}
     const restored=Math.min(total,maximum-before),overflow=Math.max(0,total-restored);character.status.pvAtual=before+restored;
-    if(overflow&&has(character,"reserva-biologica")){const reserve=useBucket("reserva-biologica",character);if(!reserve.uses){character.status.pvTemp=Math.min(attr(character,"corpo")*2,Math.max(0,Number(character.status.pvTemp)||0)+overflow);reserve.state.uses[reserve.key]=1;}}
+    if(overflow&&has(character,"reserva-biologica")){const reserve=useBucket("reserva-biologica",character);if(!reserve.uses&&!conditionStacks(character,"enfraquecido")){character.status.pvTemp=Math.min(attr(character,"corpo")*2,Math.max(0,Number(character.status.pvTemp)||0)+overflow);reserve.state.uses[reserve.key]=1;}}
     saveDamagedCharacter(character);saveTableCampaign();if(restored||overflow)addSystemChatMessage(`${source}: ${character.name} recuperou ${restored} PV${canGradual?` (+${attr(character,"corpo")} de Recuperação Gradual)`:""}${overflow&&has(character,"reserva-biologica")?` e converteu o excesso em PV temporário`:""}.`);return restored;
 }
 function spend(character,pa=0,pm=0){if(conditionStacks(character,"cansado"))pm*=2;character.status=character.status||{};const currentPA=Math.max(0,Number(character.status.paAtual)||0),currentPM=Math.max(0,Number(character.status.pmAtual??character.status.pdAtual)||0);if(currentPA<pa||currentPM<pm){addSystemChatMessage(`${character.name} não possui PA ou PM suficiente.`);return false;}character.status.paAtual=currentPA-pa;character.status.pmAtual=currentPM-pm;character.status.pdAtual=character.status.pmAtual;saveDamagedCharacter(character);return true;}
@@ -39,7 +39,7 @@ function initializeRoundAbilities(){
         state.positions[owner.id]=Number(entry.position)||0;
         const scene=currentTableCampaign.combat?.startedAt||currentTableCampaign.combat?.initiativeRequest?.id||"scene";
         if(has(owner,"reserva-medica")&&state.medicalReserve[owner.id]?.scene!==scene)state.medicalReserve[owner.id]={remaining:nexo*4,maximum:nexo*4,scene};
-        if(has(owner,"aura-revigorante"))list.filter(({character})=>character.id===owner.id||adjacent(owner,character)).forEach(({character})=>{character.status=character.status||{};character.status.pvTemp=Math.max(Number(character.status.pvTemp)||0,nexo);saveDamagedCharacter(character);});
+        if(has(owner,"aura-revigorante"))list.filter(({character})=>character.id===owner.id||adjacent(owner,character)).forEach(({character})=>{if(conditionStacks(character,"enfraquecido"))return;character.status=character.status||{};character.status.pvTemp=Math.max(Number(character.status.pvTemp)||0,nexo);saveDamagedCharacter(character);});
         if(has(owner,"cicatrizacao-de-repouso")&&Number(state.lastDamageRound?.[owner.id]??-1)<round-1)heal(owner,corpo+nexo,"Cicatrização de Repouso");
     });
     saveTableCampaign();
