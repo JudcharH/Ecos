@@ -153,7 +153,7 @@ function projectCombat(combat={},rollMessages=[]){
         }:combat.onlineAttack||null,
         onlineDamage:receipt?{
             id:str(receipt.id),target:str(receipt.target),name:str(receipt.name),hit:receipt.hit===true,
-            spentMiragem:!!receipt.spentMiragem,spentDodge:!!receipt.spentDodge,spentCounter:!!receipt.spentCounter,damageType:str(receipt.damageType),damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
+            surpriseAttack:!!receipt.surpriseAttack,spentMiragem:!!receipt.spentMiragem,spentDodge:!!receipt.spentDodge,spentCounter:!!receipt.spentCounter,damageType:str(receipt.damageType),damage:integer(receipt.damage),blockBonus:integer(receipt.blockBonus),paCost:integer(receipt.paCost,6),acked:receipt.acked===true,
             outgoing:receipt.outgoing===true,landed:receipt.landed===true,
             attackTotal:integer(receipt.attackTotal),rolledDamage:integer(receipt.rolledDamage)
         }:null,
@@ -283,7 +283,7 @@ function applyCommand(s,uid,command){
         }
         const defense=Math.max(0,sheet.defense.total-sheet.combatPressure);
         const snapshot={...sheet,conditions:structuredClone(sheet.conditions||[])};
-        const dodge=!request.desprevenido&&spendPreparedReaction(snapshot,"reacao-esquiva");
+        const dodge=!request.surpriseAttack&&!request.desprevenido&&spendPreparedReaction(snapshot,"reacao-esquiva");
         const prepared=takeCounter(snapshot,request,"player");
         request.preparedCounter=prepared?{...prepared,actorId:id}:null;
         request.spentDodge=dodge;
@@ -404,7 +404,7 @@ function queueDamage(entry,data){
     const c=currentTableCampaign?.combat,request=c?.pendingAttack;
     if(!scope?.owner||!entry?.onlinePresence||!request?.onlineTarget||request.active||!request.hit||request.targetCharacterId!==entry.characterId||isWaiting(c)||c.damageContext?.consumed)return false;
     c.onlineDamage={id:request.id,target:entry.characterId,name:request.attackName,hit:true,damage:integer(data.damage),
-        spentDodge:!!request.spentDodge,spentCounter:!!request.preparedCounter,damageType:data.damageType||"impacto",blockBonus:request.reaction?.blockBonus||0,paCost:request.reaction?.paCost||0,acked:false};
+        surpriseAttack:!!(request.surpriseAttack||request.desprevenido),spentDodge:!!request.spentDodge,spentCounter:!!request.preparedCounter,damageType:data.damageType||"impacto",blockBonus:request.reaction?.blockBonus||0,paCost:request.reaction?.paCost||0,acked:false};
     if(c.damageContext){c.damageContext.consumed=true;c.damageContext.active=false;}
     return true;
 }
@@ -421,7 +421,7 @@ function applyReceipt(character,receipt,rd){
         character.ecoOnlineReceipts=[...seen.slice(-39),receipt.id];
         return true;
     }
-    const damage=ampararDamage(character,Math.max(0,receipt.damage-rd-receipt.blockBonus));
+    const damage=ampararDamage(character,Math.max(0,receipt.damage-rd-receipt.blockBonus),!!receipt.surpriseAttack);
     const absorbed=Math.min(Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV)),damage);
     const remaining=damage-absorbed,before=integer(status.pvAtual);
     status.pvTemp=Math.max(0,Math.max(integer(status.pvTemp),integer(character.body?.temporaryPV))-absorbed);
