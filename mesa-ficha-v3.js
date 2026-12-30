@@ -105,7 +105,7 @@ const DEFAULT_POWERS=[
  ,{id:"ponto-fraco",name:"Ponto Fraco",category:"Assimilação",activation:"Ativação",element:"Conhecimento",description:"Gaste 4 PM para aplicar Vulnerável em uma ameaça."}
  ,{id:"memoria-perfeita",name:"Memória Perfeita",category:"Assimilação",activation:"Passiva",element:"Conhecimento",description:"Recebe +2 em Informação e Dedução."}
  ,{id:"palavra-certa",name:"Palavra Certa",category:"Assimilação",activation:"Ativação",element:"Conhecimento",description:"Gaste 2 PM para receber +4 no próximo teste de Interação."}
- ,{id:"observador",name:"Observador",category:"Assimilação",activation:"Passiva",element:"Conhecimento",description:"Recebe +2 em Percepção e não pode ficar Desprevenido na primeira rodada."}
+ ,{id:"observador",name:"Observador",category:"Assimilação",activation:"Passiva",element:"Conhecimento",description:"Recebe +2 em Percepção e não pode ficar Ataque Surpresa na primeira rodada."}
  ,{id:"dica-sigilosa",name:"Dica Sigilosa",category:"Assimilação",activation:"Ativação",element:"Conhecimento",description:"Receba do mestre uma dica sobre uma investigação ou enigma."}
  ,{id:"verdade-oculta",name:"Verdade Oculta",category:"Assimilação",activation:"Passiva",element:"Conhecimento",description:"Permanece sob o efeito de Detectar em si mesmo, identificando o paranormal ao redor."}
  ,{id:"consciencia",name:"Consciência",category:"Assimilação",activation:"Passiva",element:"Conhecimento",description:"Uma vez por cena, ignore uma condição mental recebida."}
@@ -159,13 +159,13 @@ const DEFAULT_POWERS=[
  ,{id:"sentir-os-vivos",name:"Sentir os Vivos",category:"Assimilação",activation:"Ativação",element:"Morte",description:"Gaste 4 PM para descobrir alvos furtivos ou escondidos por efeitos paranormais."}
  ,{id:"surpresa",name:"Surpresa",category:"Assimilação",activation:"Ativação",element:"Energia",description:"Gaste 3 PM para receber um item-surpresa no inventário durante a cena."}
  ,{id:"companheiro-misterioso",name:"Companheiro Misterioso",category:"Assimilação",activation:"Passiva",element:"Energia",description:"Possui um companheiro com PV igual a Foco x4 que pode receber um dano inteiro em seu lugar e retorna após descanso longo."}
- ,{id:"condicao-prevista",name:"Condição Prevista",category:"Assimilação",activation:"Passiva",element:"Conhecimento",description:"Ao adquirir, escolha Desprevenido ou Confuso e torne-se imune à condição."}
+ ,{id:"condicao-prevista",name:"Condição Prevista",category:"Assimilação",activation:"Passiva",element:"Conhecimento",description:"Ao adquirir, escolha Ataque Surpresa ou Confuso e torne-se imune à condição."}
 ];
 
 function esc(value){return String(value??"").replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]))}
 function norm(value){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function powerTone(power){return power?.category==="Habilidade"?"ability":norm(power?.element||"sangue")}
-function configureSpecialPowerAcquisition(button,power,character){if(power.id==="condicao-prevista")button.onclick=()=>{openV3Panel("ASSIMILAÇÃO DE CONHECIMENTO",power.name,`<div class="table-panel-card"><p>Escolha sua imunidade.</p></div><div class="v3-two"><button data-v3-immunity="desprevenido">Desprevenido</button><button data-v3-immunity="confuso">Confuso</button></div>`);document.querySelectorAll("[data-v3-immunity]").forEach(choice=>choice.onclick=()=>{acquirePower(character,{...power,immuneCondition:choice.dataset.v3Immunity})})};if(power.id==="especialista-pericia")button.onclick=()=>{openV3Panel("HABILIDADE","Especialista • escolha a perícia",`<div class="table-panel-list">${SKILLS.map(([,name])=>`<button class="table-panel-card" data-v3-specialist="${name}"><h3>${name}</h3></button>`).join("")}</div>`);document.querySelectorAll("[data-v3-specialist]").forEach(choice=>choice.onclick=()=>{acquirePower(character,{...power,specialistSkill:choice.dataset.v3Specialist})})}}
+function configureSpecialPowerAcquisition(button,power,character){if(power.id==="condicao-prevista")button.onclick=()=>{openV3Panel("ASSIMILAÇÃO DE CONHECIMENTO",power.name,`<div class="table-panel-card"><p>Escolha sua imunidade.</p></div><div class="v3-two"><button data-v3-immunity="desprevenido">Ataque Surpresa</button><button data-v3-immunity="confuso">Confuso</button></div>`);document.querySelectorAll("[data-v3-immunity]").forEach(choice=>choice.onclick=()=>{acquirePower(character,{...power,immuneCondition:choice.dataset.v3Immunity})})};if(power.id==="especialista-pericia")button.onclick=()=>{openV3Panel("HABILIDADE","Especialista • escolha a perícia",`<div class="table-panel-list">${SKILLS.map(([,name])=>`<button class="table-panel-card" data-v3-specialist="${name}"><h3>${name}</h3></button>`).join("")}</div>`);document.querySelectorAll("[data-v3-specialist]").forEach(choice=>choice.onclick=()=>{acquirePower(character,{...power,specialistSkill:choice.dataset.v3Specialist})})}}
 function clamp(value,min,max){return Math.min(max,Math.max(min,Number(value)||0))}
 function openV3Panel(label,title,content){openTablePanel(label,title,content);tablePanelOverlay?.classList.add("v3-panel-open");setTimeout(()=>document.querySelectorAll("[data-power-id]").forEach(button=>{const character=currentTableCharacter,power=(character?.ecoV3?.powerCatalog||[]).find(item=>item.id===button.dataset.powerId);if(power){button.classList.add(`power-${powerTone(power)}`);configureSpecialPowerAcquisition(button,power,character)}}),0)}
 function basePV(character){return 10+(Math.max(0,Number(character?.attributes?.corpo)||0)*2)+(4*(Math.max(1,Number(character?.ecoV3?.experience?.startingLevel??character?.level)||1)-1))}
@@ -396,7 +396,7 @@ function grantFortification(character,encounter){
  if(character.ecoV3.fortificationEncounter===encounter)return false;
  const stacks=(character.inventory||[]).filter(item=>["damper","fortification"].includes(item.type)&&item.equipped!==false).reduce((sum,item)=>sum+itemStack(item),0);
  character.ecoV3.fortificationEncounter=encounter;
- if(stacks){
+ if(stacks&&!conditionStacks(character,"enfraquecido")){
    character.status||={};character.body||={};
    const total=Math.max(0,Number(character.status.pvTemp)||0,Number(character.body.temporaryPV)||0)+10*stacks;
    character.status.pvTemp=total;character.body.temporaryPV=total;
