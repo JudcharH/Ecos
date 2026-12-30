@@ -9449,6 +9449,12 @@ function finalizeInitiativeIfReady(){
     combat=skipParalyzedTurns(combat);
 
 
+    combat.fortificationEncounter=request.id||crypto.randomUUID();
+    for(const entry of currentTableCampaign.players||[]){
+        if(entry.onlinePresence)continue;
+        const character=getLiveCharacter(entry.characterId);
+        if(window.ECO_SHEET_V3?.grantFortification(character,combat.fortificationEncounter))saveDamagedCharacter(character);
+    }
     combat.initiativeRequest =
         null;
 
